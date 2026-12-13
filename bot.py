@@ -248,7 +248,7 @@ def money(amount, context):
 
 def main_keyboard(context):
     t = T[lang(context)]
-    return ReplyKeyboardMarkup([[t["menu_services"]], [t["estimate"]], [t["request"]], [t["call"]], [t["change_lang"]]], resize_keyboard=True)
+    return ReplyKeyboardMarkup([[t["menu_services"], t["estimate"]], [t["request"], t["call"]], [t["change_lang"]]], resize_keyboard=True, is_persistent=True)
 
 def language_keyboard():
     return ReplyKeyboardMarkup([[LANGS["hy"]["name"]], [LANGS["ru"]["name"]], [LANGS["en"]["name"]]], resize_keyboard=True)
@@ -272,7 +272,7 @@ def services_browser_keyboard(context):
 
 def step_keyboard(context):
     t = T[lang(context)]
-    return ReplyKeyboardMarkup([[t["back"]], [t["main"]]], resize_keyboard=True)
+    return ReplyKeyboardMarkup([[t["back"], t["main"]]], resize_keyboard=True, is_persistent=True)
 
 def phone_keyboard(context):
     t = T[lang(context)]
@@ -280,7 +280,7 @@ def phone_keyboard(context):
 
 def result_keyboard(context):
     t = T[lang(context)]
-    return ReplyKeyboardMarkup([[t["request"]], [t["call"]], [t["estimate"]], [t["main"]]], resize_keyboard=True)
+    return ReplyKeyboardMarkup([[t["request"], t["call"]], [t["estimate"]], [t["main"]]], resize_keyboard=True, is_persistent=True)
 
 def area_keyboard(context):
     t = T[lang(context)]
@@ -385,7 +385,7 @@ async def dry_selection_callback(update: Update, context: ContextTypes.DEFAULT_T
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
-    await update.effective_message.reply_text("Welcome / Բարի գալուստ / Добро пожаловать 💚\n\n" + LANGS["hy"]["welcome"], reply_markup=language_keyboard())
+    await update.effective_message.reply_text("Բարի գալուստ Your Clean Home 💚\nДобро пожаловать в Your Clean Home 💚\nWelcome to Your Clean Home 💚\n\nChoose your language / Ընտրեք լեզուն / Выберите язык:", reply_markup=language_keyboard())
     return LANG
 
 async def choose_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -501,9 +501,9 @@ async def choose_service(update: Update, context: ContextTypes.DEFAULT_TYPE):
  
 # Website-synchronized calculator catalog (AMD).
 ADDON_CATALOG = {
- "regular": [("bathroom",3000,"counter"),("windows",2000,"counter"),("washingMachine",3000,"check"),("fridge",3000,"counter"),("balcony",2000,"counter"),("pets",2000,"check"),("ironing",4000,"hours"),("dryCleaning",0,"dry")],
- "deep": [("bathroomExtra",5000,"counter"),("washingMachine",3000,"check"),("dryCleaning",0,"dry"),("fridge",3000,"counter"),("balcony",3000,"counter"),("cabinets",10000,"check"),("steamAddon",5000,"check"),("pets",4000,"check"),("curtains",2000,"counter"),("ironing",4000,"hours")],
- "post": [("cabinets",10000,"check"),("curtains",3000,"counter"),("dryCleaning",0,"dry"),("ironing",4000,"hours"),("balcony",5000,"counter")],
+ "regular": [("bathroom",3000,"counter"),("fridge",3000,"counter"),("balcony",3000,"counter"),("pets",3000,"check"),("ironing",4000,"hours")],
+ "deep": [("bathroomExtra",5000,"counter"),("fridge",3000,"counter"),("balcony",5000,"counter"),("steamAddon",8000,"check"),("pets",8000,"check"),("curtains",2000,"counter"),("ironing",4000,"hours")],
+ "post": [("cabinets",10000,"check"),("balcony",5000,"counter")],
  "steam": [], "dry": [], "ironing": []
 }
 ADDON_LABELS = {
@@ -541,7 +541,7 @@ def addon_keyboard(context):
             for p in DRY_PRODUCTS:
                 qty=dry.get(p["id"],0)
                 rows.append([InlineKeyboardButton("−",callback_data=f"addon:dryminus:{p['id']}"),InlineKeyboardButton(f"{p['name'][language]} × {qty} · {money(p['price'],context)}",callback_data="addon:noop"),InlineKeyboardButton("+",callback_data=f"addon:dryplus:{p['id']}")])
-    rows.append([InlineKeyboardButton(ADDON_SKIP[language],callback_data="addon:done"),InlineKeyboardButton(ADDON_DONE[language],callback_data="addon:done")])
+    rows.append([InlineKeyboardButton(ADDON_DONE[language],callback_data="addon:done")])
     return InlineKeyboardMarkup(rows)
 
 def addon_caption(context):
