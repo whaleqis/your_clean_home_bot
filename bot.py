@@ -982,6 +982,7 @@ async def finish_lead(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"🧹 Ծառայություն՝ {visible_service}\n"
         f"📐 Մակերես / ժամեր՝ {data.get('area', '—')}\n"
         f"💰 Մոտավոր արժեք՝ {price}\n"
+        f"➕ Հավելյալներ՝ {data.get('extras', '—')}\n"
         f"📍 Հասցե՝ {data.get('address', '—')}\n"
         f"🕒 Կապի հարմար ժամ՝ {data.get('contact_time', '—')}\n"
         f"💬 Telegram՝ {username}\n"
@@ -1155,6 +1156,7 @@ def main():
             ],
             SERVICE: [MessageHandler(filters.TEXT & ~filters.COMMAND, choose_service)],
             SERVICE_INFO: [CallbackQueryHandler(show_service_details, pattern=r"^svc:(regular|deep|post|steam|dry|ironing|main)$"), MessageHandler(filters.TEXT & ~filters.COMMAND, show_services)],
+            ADDONS: [CallbackQueryHandler(addon_callback, pattern=r"^addon:")],
             DRY_SELECTION: [
                 CallbackQueryHandler(dry_selection_callback, pattern=r"^dry:"),
                 CallbackQueryHandler(show_service_details, pattern=r"^svc:(regular|deep|post|steam|dry|ironing|main)$"),
