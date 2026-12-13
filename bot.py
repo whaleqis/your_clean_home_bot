@@ -21,7 +21,7 @@ GOOGLE_SHEETS_SECRET = os.getenv("GOOGLE_SHEETS_SECRET", "").strip()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-LANG, MENU, SERVICE, AREA, HOURS, NAME, PHONE, ADDRESS, CONTACT_TIME, SERVICE_INFO, DRY_SELECTION = range(11)
+LANG, MENU, SERVICE, AREA, HOURS, NAME, PHONE, ADDRESS, CONTACT_TIME, SERVICE_INFO, DRY_SELECTION, ADDONS = range(12)
 
 LANGS = {
     "hy": {"name": "🇦🇲 Հայերեն", "welcome": "Ընտրեք լեզուն։"},
@@ -497,6 +497,92 @@ async def choose_service(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text(tr(context, "choose_area"), reply_markup=area_keyboard(context))
     return AREA
 
+ 
+# Website-synchronized calculator catalog (AMD).
+ADDON_CATALOG = {
+ "regular": [("bathroom",3000,"counter"),("windows",2000,"counter"),("washingMachine",3000,"check"),("fridge",3000,"counter"),("balcony",2000,"counter"),("pets",2000,"check"),("ironing",4000,"hours"),("dryCleaning",0,"dry")],
+ "deep": [("bathroomExtra",5000,"counter"),("washingMachine",3000,"check"),("dryCleaning",0,"dry"),("fridge",3000,"counter"),("balcony",3000,"counter"),("cabinets",10000,"check"),("steamAddon",5000,"check"),("pets",4000,"check"),("curtains",2000,"counter"),("ironing",4000,"hours")],
+ "post": [("cabinets",10000,"check"),("curtains",3000,"counter"),("dryCleaning",0,"dry"),("ironing",4000,"hours"),("balcony",5000,"counter")],
+ "steam": [], "dry": [], "ironing": []
+}
+ADDON_LABELS = {
+ "hy":{"bathroom":"Լրացուցիչ սանհանգույց","windows":"Լուսամուտների լվացում (1 փեղկ)","washingMachine":"Լվացքի մեքենայի մաքրում","fridge":"Սառնարանի մաքրում","balcony":"Պատշգամբի մաքրում","pets":"Կենդանիների առկայություն","ironing":"Արդուկում","dryCleaning":"Քիմմաքրում","bathroomExtra":"Լրացուցիչ սանհանգույց","cabinets":"Դարակների մաքրում","steamAddon":"Գոլորշիով մաքրում","curtains":"Վարագույրների լվացում"},
+ "ru":{"bathroom":"Дополнительный санузел","windows":"Мытьё окон (1 створка)","washingMachine":"Чистка стиральной машины","fridge":"Чистка холодильника","balcony":"Уборка балкона","pets":"Домашние животные","ironing":"Глажка","dryCleaning":"Химчистка","bathroomExtra":"Дополнительный санузел","cabinets":"Чистка шкафов и полок","steamAddon":"Паровая уборка","curtains":"Стирка штор"},
+ "en":{"bathroom":"Additional bathroom","windows":"Window cleaning (1 panel)","washingMachine":"Washing machine cleaning","fridge":"Fridge cleaning","balcony":"Balcony cleaning","pets":"Pets present","ironing":"Ironing","dryCleaning":"Dry cleaning","bathroomExtra":"Additional bathroom","cabinets":"Cabinet and shelf cleaning","steamAddon":"Steam cleaning","curtains":"Curtain washing"}
+}
+ADDON_DONE = {"hy":"✅ Հաշվել ընդհանուր արժեքը","ru":"✅ Рассчитать итоговую стоимость","en":"✅ Calculate total"}
+ADDON_SKIP = {"hy":"Առանց հավելյալների","ru":"Без дополнительных услуг","en":"No add-ons"}
+ADDON_PROMPT = {"hy":"Ընտրեք անհրաժեշտ հավելյալ ծառայությունները։ Քանակը փոխելու համար օգտագործեք − / + կոճակները։","ru":"Выберите дополнительные услуги. Используйте − / + для изменения количества.","en":"Choose any extras. Use − / + to change quantities."}
+
+def addon_total(context):
+    sid=context.user_data.get("service"); values=context.user_data.get("addon_values",{}); dry=context.user_data.get("addon_dry",{})
+    total=0
+    for item,price,kind in ADDON_CATALOG.get(sid,[]):
+        if kind=="check": total += price if values.get(item) else 0
+        elif kind in ("counter","hours"): total += price * int(values.get(item,0))
+        elif kind=="dry": total += sum(p["price"]*dry.get(p["id"],0) for p in DRY_PRODUCTS)
+    return total
+
+def addon_keyboard(context):
+    sid=context.user_data["service"]; values=context.user_data.setdefault("addon_values",{}); dry=context.user_data.setdefault("addon_dry",{})
+    language=lang(context); rows=[]
+    for item,price,kind in ADDON_CATALOG.get(sid,[]):
+        label=ADDON_LABELS[language][item]
+        if kind=="check":
+            mark="✅" if values.get(item) else "▫️"
+            rows.append([InlineKeyboardButton(f"{mark} {label} · {money(price,context)}",callback_data=f"addon:toggle:{item}")])
+        elif kind in ("counter","hours"):
+            qty=int(values.get(item,0)); unit="ժամ" if language=="hy" and kind=="hours" else ("hour" if language=="en" and kind=="hours" else ("час" if language=="ru" and kind=="hours" else ""))
+            suffix=f" / {unit}" if unit else (" / հատ" if language=="hy" else (" / шт." if language=="ru" else " / pc"))
+            rows.append([InlineKeyboardButton(f"−",callback_data=f"addon:minus:{item}"),InlineKeyboardButton(f"{label}: {qty} · {money(price,context)}{suffix}",callback_data="addon:noop"),InlineKeyboardButton("+",callback_data=f"addon:plus:{item}")])
+        elif kind=="dry":
+            rows.append([InlineKeyboardButton(("🛋 "+label),callback_data="addon:drytitle")])
+            for p in DRY_PRODUCTS:
+                qty=dry.get(p["id"],0)
+                rows.append([InlineKeyboardButton("−",callback_data=f"addon:dryminus:{p['id']}"),InlineKeyboardButton(f"{p['name'][language]} × {qty} · {money(p['price'],context)}",callback_data="addon:noop"),InlineKeyboardButton("+",callback_data=f"addon:dryplus:{p['id']}")])
+    rows.append([InlineKeyboardButton(ADDON_SKIP[language],callback_data="addon:done"),InlineKeyboardButton(ADDON_DONE[language],callback_data="addon:done")])
+    return InlineKeyboardMarkup(rows)
+
+def addon_caption(context):
+    sid=context.user_data["service"]; language=lang(context)
+    area=context.user_data.get("area","")
+    base=context.user_data["base_estimate"]; extra=addon_total(context)
+    return f"{ADDON_PROMPT[language]}\n\n{area}\n{T[language]['estimate_price']}: {money(base,context)}\n{T[language]['extras_title']}: {money(extra,context)}\n💰 {money(base+extra,context)}"
+
+async def show_addons(message,context,edit=False):
+    text=addon_caption(context); markup=addon_keyboard(context)
+    if edit: await message.edit_text(text,reply_markup=markup)
+    else: await message.reply_text(text,reply_markup=markup)
+
+async def addon_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    q=update.callback_query; await q.answer(); parts=q.data.split(":"); action=parts[1]
+    if action=="noop" or action=="drytitle": return ADDONS
+    if action=="done":
+        base=context.user_data["base_estimate"]; extra=addon_total(context); total=base+extra
+        context.user_data["estimate"]=total
+        summary=[]
+        sid=context.user_data["service"]; vals=context.user_data.get("addon_values",{})
+        for item,price,kind in ADDON_CATALOG.get(sid,[]):
+            qty=(1 if vals.get(item) else 0) if kind=="check" else int(vals.get(item,0))
+            if kind in ("check","counter","hours") and qty:
+                summary.append(f"• {ADDON_LABELS[lang(context)][item]} × {qty}: {money(price*qty,context)}")
+        for p in DRY_PRODUCTS:
+            qty=context.user_data.get("addon_dry",{}).get(p["id"],0)
+            if qty: summary.append(f"• {p['name'][lang(context)]} × {qty}: {money(p['price']*qty,context)}")
+        context.user_data["extras"] = "\n".join(summary) if summary else ADDON_SKIP[lang(context)]
+        await q.message.reply_text(f"{T[lang(context)]['estimate_price']}: {money(base,context)}\n{T[lang(context)]['extras_title']}: {money(extra,context)}\n💰 Ընդհանուր՝ {money(total,context)}\n\n{context.user_data['extras']}\n\n{T[lang(context)]['result_more']}",reply_markup=result_keyboard(context))
+        return MENU
+    item=parts[2] if len(parts)>2 else ""
+    if action in ("toggle","plus","minus"):
+        vals=context.user_data.setdefault("addon_values",{})
+        if action=="toggle": vals[item]=not vals.get(item,False)
+        else: vals[item]=max(0,int(vals.get(item,0))+(1 if action=="plus" else -1))
+    elif action in ("dryplus","dryminus"):
+        pid=item; dry=context.user_data.setdefault("addon_dry",{})
+        dry[pid]=max(0,int(dry.get(pid,0))+(1 if action=="dryplus" else -1))
+    await show_addons(q.message,context,edit=True)
+    return ADDONS
+
 async def enter_area(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.effective_message.text.strip()
     t = T[lang(context)]
@@ -516,13 +602,11 @@ async def enter_area(update: Update, context: ContextTypes.DEFAULT_TYPE):
     sid = context.user_data["service"]
     price = calc(sid, area=area)
     context.user_data["area"] = f"{area:g} m²"
-    context.user_data["estimate"] = price
-    extras_key = SERVICE_EXTRAS_KEY[sid]
-    await update.effective_message.reply_text(
-        f'{tr(context, "area")}: {area:g} m²\n{tr(context, "estimate_price")}: {money(price, context)}\n\n'
-        + tr(context, "preliminary") + "\n\n" + tr(context, "extras_title") + "\n" + tr(context, extras_key)
-        + "\n\n" + tr(context, "result_more"), reply_markup=result_keyboard(context))
-    return MENU
+    context.user_data["base_estimate"] = price
+    context.user_data["addon_values"] = {}
+    context.user_data["addon_dry"] = {}
+    await show_addons(update.effective_message, context)
+    return ADDONS
 
 async def enter_hours(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.effective_message.text.strip()
