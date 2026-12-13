@@ -6,6 +6,7 @@ import asyncio
 import urllib.request
 
 from dotenv import load_dotenv
+from aiohttp import web
 from pathlib import Path
 from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto, ReplyKeyboardRemove
 from telegram.ext import (
@@ -1112,6 +1113,58 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text("Action cancelled / Գործողությունը չեղարկվեց / Действие отменено. Send /start.", reply_markup=language_keyboard())
     return LANG
 
+async def run_webhook(app):
+    """Run the Telegram bot as an HTTP webhook service (Render Web Service)."""
+    base_url = os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+    webhook_secret = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
+    if not base_url:
+        raise RuntimeError("RENDER_EXTERNAL_URL is missing. Deploy this service on Render.")
+    if not webhook_secret:
+        raise RuntimeError("TELEGRAM_WEBHOOK_SECRET is missing. Set it in Render environment variables.")
+
+    async def health(_request):
+        return web.Response(text="Your Clean Home bot is running.")
+
+    async def telegram_webhook(request):
+        supplied_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+        if not supplied_secret or supplied_secret != webhook_secret:
+            raise web.HTTPUnauthorized(text="Invalid webhook secret.")
+        try:
+            payload = await request.json()
+            telegram_update = Update.de_json(payload, app.bot)
+            await app.update_queue.put(telegram_update)
+        except Exception:
+            logger.exception("Could not process incoming Telegram webhook update.")
+            raise web.HTTPBadRequest(text="Invalid Telegram update.")
+        return web.Response(text="OK")
+
+    server = web.Application()
+    server.router.add_get("/", health)
+    server.router.add_get("/health", health)
+    server.router.add_post("/telegram", telegram_webhook)
+    runner = web.AppRunner(server)
+    await app.initialize()
+    await app.bot.set_webhook(
+        url=f"{base_url}/telegram",
+        secret_token=webhook_secret,
+        allowed_updates=Update.ALL_TYPES,
+        drop_pending_updates=False,
+    )
+    await app.start()
+    site = web.TCPSite(runner, "0.0.0.0", int(os.getenv("PORT", "10000")))
+    await runner.setup()
+    await site.start()
+    logger.info("Your Clean Home bot webhook is listening on %s/telegram", base_url)
+
+    try:
+        await asyncio.Event().wait()
+    finally:
+        await runner.cleanup()
+        await app.stop()
+        await app.bot.delete_webhook()
+        await app.shutdown()
+
+
 def main():
     if not BOT_TOKEN:
         raise RuntimeError("BOT_TOKEN was not found. Check your environment variables.")
@@ -1177,8 +1230,11 @@ def main():
     app.add_handler(CommandHandler("orders", orders_command))
     app.add_handler(CallbackQueryHandler(order_filter_callback, pattern=r"^orderfilter:"))
     app.add_handler(CallbackQueryHandler(update_lead_status, pattern=r"^status:"))
-    logger.info("Your Clean Home multilingual Telegram bot is running.")
-    app.run_polling()
+    logger.info("Your Clean Home multilingual Telegram bot is starting.")
+    if os.getenv("RENDER_EXTERNAL_URL"):
+        asyncio.run(run_webhook(app))
+    else:
+        app.run_polling()
 
 if __name__ == "__main__":
     main()
