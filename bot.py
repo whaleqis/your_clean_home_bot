@@ -371,7 +371,7 @@ async def dry_selection_callback(update: Update, context: ContextTypes.DEFAULT_T
     if action=="done":
         counts=context.user_data.get("dry_counts",{}); total=dry_total(context); ui=DRY_UI[lang(context)]
         if total<=0:
-            await query.answer(ui["empty"],show_alert=True); return DRY_SELECTION
+            await query.message.reply_text(ui["empty"]); return DRY_SELECTION
         lines=[ui["summary"]]
         for p in DRY_PRODUCTS:
             n=counts.get(p["id"],0)
@@ -469,11 +469,20 @@ async def start_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text(tr(context, "choose_service_req"), reply_markup=service_keyboard(context))
     return SERVICE
 
+async def return_to_main_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data.pop("request_step", None)
+    await update.effective_message.reply_text(
+        tr(context, "welcome"),
+        reply_markup=main_keyboard(context),
+    )
+    return MENU
+
+
 async def choose_service(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.effective_message.text.strip()
     t = T[lang(context)]
     if text == t["main"]:
-        return await start(update, context)
+        return await return_to_main_menu(update, context)
     sid = service_id(context, text)
     if not sid:
         await update.effective_message.reply_text(tr(context, "bad_service"), reply_markup=service_keyboard(context))
