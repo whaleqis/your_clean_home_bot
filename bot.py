@@ -597,7 +597,7 @@ async def enter_area(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.effective_message.text.strip()
     t = T[lang(context)]
     if text == t["main"]:
-        return await start(update, context)
+        return await return_to_main_menu(update, context)
     if text == t["back"]:
         await update.effective_message.reply_text(tr(context, "choose_service"), reply_markup=service_keyboard(context))
         return SERVICE
@@ -622,7 +622,7 @@ async def enter_hours(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.effective_message.text.strip()
     t = T[lang(context)]
     if text == t["main"]:
-        return await start(update, context)
+        return await return_to_main_menu(update, context)
     if text == t["back"]:
         await update.effective_message.reply_text(tr(context, "choose_service"), reply_markup=service_keyboard(context))
         return SERVICE
@@ -644,7 +644,7 @@ async def enter_name(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.effective_message.text.strip()
     t = T[lang(context)]
     if text == t["main"]:
-        return await start(update, context)
+        return await return_to_main_menu(update, context)
     if text == t["back"]:
         await update.effective_message.reply_text(tr(context, "choose_service"), reply_markup=service_keyboard(context))
         return SERVICE
@@ -660,7 +660,7 @@ async def enter_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.effective_message.text.strip()
     t = T[lang(context)]
     if text == t["main"]:
-        return await start(update, context)
+        return await return_to_main_menu(update, context)
     if text == t["back"]:
         await update.effective_message.reply_text(tr(context, "name_prompt"), reply_markup=step_keyboard(context))
         return NAME
@@ -690,7 +690,7 @@ async def enter_address(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.effective_message.text.strip()
     t = T[lang(context)]
     if text == t["main"]:
-        return await start(update, context)
+        return await return_to_main_menu(update, context)
     if text == t["back"]:
         await update.effective_message.reply_text(tr(context, "phone_prompt"), reply_markup=phone_keyboard(context))
         return PHONE
@@ -706,7 +706,7 @@ async def enter_contact_time(update: Update, context: ContextTypes.DEFAULT_TYPE)
     text = update.effective_message.text.strip()
     t = T[lang(context)]
     if text == t["main"]:
-        return await start(update, context)
+        return await return_to_main_menu(update, context)
     if text == t["back"]:
         await update.effective_message.reply_text(tr(context, "address_prompt"), reply_markup=step_keyboard(context))
         return ADDRESS
