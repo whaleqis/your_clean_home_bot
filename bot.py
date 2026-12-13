@@ -298,7 +298,7 @@ def calc(sid, area=None, hours=None):
         _, rate, minimum = SERVICE_PRICES[sid]
         return max(minimum, area * rate)
     if sid == "steam":
-        return max(15000, area * 1000)
+        return 15000 if 0 < area < 10 else area * 1000
     if sid == "ironing":
         return hours * 4000
     return None
@@ -725,7 +725,7 @@ async def save_lead_to_google_sheets(data, user, visible_service, language):
         "language": language,
         "service": visible_service,
         "area_hours": data.get("area", ""),
-        "extras": "",
+        "extras": data.get("extras", ""),
         "address": data.get("address", ""),
         "contact_time": data.get("contact_time", ""),
         "estimated_price": data.get("estimate", ""),
