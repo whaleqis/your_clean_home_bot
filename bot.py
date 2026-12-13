@@ -1151,8 +1151,8 @@ async def run_webhook(app):
         drop_pending_updates=False,
     )
     await app.start()
-    site = web.TCPSite(runner, "0.0.0.0", int(os.getenv("PORT", "10000")))
     await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", int(os.getenv("PORT", "10000")))
     await site.start()
     logger.info("Your Clean Home bot webhook is listening on %s/telegram", base_url)
 
