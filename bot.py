@@ -535,22 +535,38 @@ def addon_total(context):
     return total
 
 def addon_keyboard(context):
-    sid=context.user_data["service"]; values=context.user_data.setdefault("addon_values",{}); dry=context.user_data.setdefault("addon_dry",{})
-    language=lang(context); rows=[]
+    sid=context.user_data["service"]
+    values=context.user_data.setdefault("addon_values",{})
+    dry=context.user_data.setdefault("addon_dry",{})
+    language=lang(context)
+    rows=[]
     for item,price,kind in ADDON_CATALOG.get(sid,[]):
         label=ADDON_LABELS[language][item]
         if kind=="check":
             mark="✅" if values.get(item) else "▫️"
+            # One full-width button keeps the complete option readable.
             rows.append([InlineKeyboardButton(f"{mark} {label} · {money(price,context)}",callback_data=f"addon:toggle:{item}")])
         elif kind in ("counter","hours"):
-            qty=int(values.get(item,0)); unit="ժամ" if language=="hy" and kind=="hours" else ("hour" if language=="en" and kind=="hours" else ("час" if language=="ru" and kind=="hours" else ""))
-            suffix=f" / {unit}" if unit else (" / հատ" if language=="hy" else (" / шт." if language=="ru" else " / pc"))
-            rows.append([InlineKeyboardButton(f"−",callback_data=f"addon:minus:{item}"),InlineKeyboardButton(f"{label}: {qty} · {money(price,context)}{suffix}",callback_data="addon:noop"),InlineKeyboardButton("+",callback_data=f"addon:plus:{item}")])
+            qty=int(values.get(item,0))
+            unit=("ժամ" if language=="hy" else ("час" if language=="ru" else "hour")) if kind=="hours" else ("հատ" if language=="hy" else ("шт." if language=="ru" else "pc"))
+            suffix=f" / {unit}"
+            # Put the full option name on its own row; controls sit below it.
+            rows.append([InlineKeyboardButton(f"{label} · {money(price,context)}{suffix}",callback_data="addon:noop")])
+            rows.append([
+                InlineKeyboardButton("−",callback_data=f"addon:minus:{item}"),
+                InlineKeyboardButton(str(qty),callback_data="addon:noop"),
+                InlineKeyboardButton("+",callback_data=f"addon:plus:{item}")
+            ])
         elif kind=="dry":
-            rows.append([InlineKeyboardButton(("🛋 "+label),callback_data="addon:drytitle")])
+            rows.append([InlineKeyboardButton("🛋 "+label,callback_data="addon:drytitle")])
             for p in DRY_PRODUCTS:
                 qty=dry.get(p["id"],0)
-                rows.append([InlineKeyboardButton("−",callback_data=f"addon:dryminus:{p['id']}"),InlineKeyboardButton(f"{p['name'][language]} × {qty} · {money(p['price'],context)}",callback_data="addon:noop"),InlineKeyboardButton("+",callback_data=f"addon:dryplus:{p['id']}")])
+                rows.append([InlineKeyboardButton(p["name"][language],callback_data="addon:noop")])
+                rows.append([
+                    InlineKeyboardButton("−",callback_data=f"addon:dryminus:{p['id']}"),
+                    InlineKeyboardButton(f"{qty} · {money(p['price'],context)}",callback_data="addon:noop"),
+                    InlineKeyboardButton("+",callback_data=f"addon:dryplus:{p['id']}")
+                ])
     rows.append([InlineKeyboardButton(ADDON_DONE[language],callback_data="addon:done")])
     return InlineKeyboardMarkup(rows)
 
