@@ -463,6 +463,7 @@ async def start_request(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["request_step"] = "service"
     if context.user_data.get("service") and context.user_data.get("estimate") is not None:
         context.user_data["flow"] = "request"
+        context.user_data["request_step"] = "name"
         await update.effective_message.reply_text(tr(context, "request_from_calc", service=service_name(context, context.user_data["service"]), price=money(context.user_data["estimate"], context)), reply_markup=step_keyboard(context))
         return NAME
     context.user_data["flow"] = "request"
