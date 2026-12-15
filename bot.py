@@ -1140,9 +1140,9 @@ async def broadcast_collect_ru(update: Update, context: ContextTypes.DEFAULT_TYP
 async def broadcast_collect_en(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["broadcast_messages"]["en"] = update.effective_message.text
     messages = context.user_data["broadcast_messages"]
-    await update.effective_message.reply_text("📣 BROADCAST PREVIEW — Armenian\\n\\n" + messages["hy"])
-    await update.effective_message.reply_text("🇷🇺 Russian\\n\\n" + messages["ru"])
-    await update.effective_message.reply_text("🇬🇧 English\\n\\n" + messages["en"])
+    await update.effective_message.reply_text("📣 BROADCAST PREVIEW — Armenian\n\n" + messages["hy"])
+    await update.effective_message.reply_text("🇷🇺 Russian\n\n" + messages["ru"])
+    await update.effective_message.reply_text("🇬🇧 English\n\n" + messages["en"])
     keyboard = InlineKeyboardMarkup([[
         InlineKeyboardButton("✅ Send to everyone", callback_data="broadcast:confirm"),
         InlineKeyboardButton("✖️ Cancel", callback_data="broadcast:cancel"),
