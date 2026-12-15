@@ -1421,18 +1421,116 @@ async def run_webhook(app):
         language = payload.get("language") if payload.get("language") in ("hy", "ru", "en") else "hy"
         sid = payload["service_id"]
         visible_service = service_name(type("MiniContext", (), {"user_data": {"lang": language}})(), sid)
+        # Recalculate the quote on the server. Never trust prices supplied by the browser.
         try:
-            estimate = max(0, min(float(payload.get("estimated_price", 0)), 100000000))
-        except (TypeError, ValueError):
-            return miniapp_response({"success": False, "error": "Invalid estimated price."}, 400, origin)
+            quantity = float(payload.get("quantity", 0))
+            if not (0 < quantity <= 10000):
+                raise ValueError("Invalid quantity")
+            addon_values = payload.get("addon_values", {})
+            dry_selections = payload.get("dry_selections", {})
+            if not isinstance(addon_values, dict) or not isinstance(dry_selections, dict):
+                raise ValueError("Invalid selections")
+
+            dry_prices = {
+                "armchair": 2500, "sofa_2": 8000, "sofa_3": 10000,
+                "sofa_2_armchairs": 10000, "sofa_3_armchairs": 12000,
+                "sofa_corner": 15000, "chair_soft": 2000, "chair_wood": 1000,
+                "mattress_single": 8000, "mattress_double": 12000, "mattress_kid": 6000,
+            }
+            addon_prices = {
+                "regular": {"bathroom": (3000, "counter"), "windows": (2000, "counter"),
+                    "washingMachine": (3000, "checkbox"), "fridge": (3000, "counter"),
+                    "balcony": (2000, "counter"), "pets": (2000, "checkbox"),
+                    "ironing": (4000, "hours")},
+                "deep": {"bathroomExtra": (5000, "counter"), "washingMachine": (3000, "checkbox"),
+                    "fridge": (3000, "counter"), "balcony": (3000, "counter"),
+                    "cabinets": (10000, "checkbox"), "steam": (5000, "checkbox"),
+                    "pets": (4000, "checkbox"), "curtains": (2000, "counter"),
+                    "ironing": (4000, "hours")},
+                "post": {"cabinets": (10000, "checkbox"), "curtains": (3000, "counter"),
+                    "ironing": (4000, "hours"), "balcony": (5000, "counter")},
+            }
+
+            sid = payload["service_id"]
+            if sid == "regular":
+                base = 14000 if quantity <= 40 else quantity * 350
+            elif sid == "deep":
+                base = 26000 if quantity <= 40 else quantity * 650
+            elif sid == "post":
+                base = 32000 if quantity <= 40 else quantity * 800
+            elif sid == "steam":
+                base = 15000 if quantity < 10 else quantity * 1000
+            elif sid == "ironing":
+                base = quantity * 4000
+            elif sid == "dry":
+                base = 0
+            else:
+                raise ValueError("Unknown service")
+
+            extras_total = 0
+            extras_lines = []
+            if sid == "dry":
+                if set(dry_selections) - set(dry_prices):
+                    raise ValueError("Unknown dry-cleaning item")
+                for item_id, raw_count in dry_selections.items():
+                    count = int(raw_count)
+                    if count < 0 or count > 100:
+                        raise ValueError("Invalid item count")
+                    line_total = count * dry_prices[item_id]
+                    extras_total += line_total
+                    if count:
+                        extras_lines.append(f"{item_id}: {count} × {dry_prices[item_id]} AMD")
+                if extras_total <= 0:
+                    raise ValueError("Choose at least one furniture item")
+            elif sid in addon_prices:
+                allowed = addon_prices[sid]
+                if set(addon_values) - (set(allowed) | {"dryCleaning"}):
+                    raise ValueError("Unknown add-on")
+                for addon_id, raw_value in addon_values.items():
+                    if addon_id == "dryCleaning":
+                        if not isinstance(raw_value, bool):
+                            raise ValueError("Invalid dry-cleaning selection")
+                        continue
+                    price, kind = allowed[addon_id]
+                    if kind == "checkbox":
+                        if not isinstance(raw_value, bool):
+                            raise ValueError("Invalid checkbox value")
+                        count = 1 if raw_value else 0
+                    else:
+                        count = int(raw_value)
+                        if count < 0 or count > 100:
+                            raise ValueError("Invalid add-on quantity")
+                    line_total = count * price
+                    extras_total += line_total
+                    if count:
+                        extras_lines.append(f"{addon_id}: {count} × {price} AMD")
+                if addon_values.get("dryCleaning") is True:
+                    if set(dry_selections) - set(dry_prices):
+                        raise ValueError("Unknown dry-cleaning item")
+                    for item_id, raw_count in dry_selections.items():
+                        count = int(raw_count)
+                        if count < 0 or count > 100:
+                            raise ValueError("Invalid dry-cleaning quantity")
+                        line_total = count * dry_prices[item_id]
+                        extras_total += line_total
+                        if count:
+                            extras_lines.append(f"Dry cleaning {item_id}: {count} × {dry_prices[item_id]} AMD")
+            elif addon_values or dry_selections:
+                raise ValueError("This service does not accept add-ons")
+
+            estimate = round(base + extras_total)
+            area_value = f"{quantity:g} {'hours' if sid == 'ironing' else 'pcs' if sid == 'dry' else 'm²'}"
+        except (TypeError, ValueError, OverflowError):
+            return miniapp_response({"success": False, "error": "Invalid service quantity or add-on selection. Please review your order."}, 400, origin)
+
         data = {
             "request_id": request_id,
             "name": name,
             "phone": phone,
             "address": str(payload.get("address", "")).strip()[:500],
-            "area": str(payload.get("area_hours", "")).strip()[:100],
-            "estimate": round(estimate),
-            "extras": str(payload.get("extras", "—")).strip()[:3000],
+            "area": area_value,
+            "estimate": estimate,
+            "extras": ("; ".join(extras_lines) if extras_lines else "—")[:3000],
             "contact_time": "To be confirmed",
             "notes": (
                 (f"Preferred date: {str(payload.get('preferred_date', '')).strip()[:100]}; ")
