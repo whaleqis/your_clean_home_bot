@@ -1019,8 +1019,8 @@ async def finish_lead(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
     if not sheets_ok:
         lead += (
-            "\\n\\n⚠️ Google Sheets save failed. Please record this request manually."
-            f"\\nReason: {sheets_info[:300]}"
+            "\n\n⚠️ Google Sheets save failed. Please record this request manually."
+            f"\nReason: {sheets_info[:300]}"
         )
     if OWNER_CHAT_ID:
         try:
@@ -1056,7 +1056,7 @@ async def manager_chat_message(update: Update, context: ContextTypes.DEFAULT_TYP
         await message.reply_text(tr(context, "manager_unavailable"))
         return MANAGER_CHAT
     user = update.effective_user
-    header = f"💬 CLIENT MESSAGE\\nClient ID: {user.id}\\nName: {user.full_name}\\nUsername: @{user.username or 'not set'}\\nLanguage: {lang(context)}"
+    header = f"💬 CLIENT MESSAGE\nClient ID: {user.id}\nName: {user.full_name}\nUsername: @{user.username or 'not set'}\nLanguage: {lang(context)}"
     try:
         await context.bot.send_message(chat_id=int(OWNER_CHAT_ID), text=header)
         await context.bot.copy_message(chat_id=int(OWNER_CHAT_ID), from_chat_id=message.chat_id, message_id=message.message_id)
@@ -1070,7 +1070,7 @@ async def manager_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
     replied = update.effective_message.reply_to_message
     if not replied or not replied.text:
         return
-    match = re.search(r"Client ID: (\\d+)", replied.text)
+    match = re.search(r"Client ID: (\d+)", replied.text)
     if not match:
         return
     client_id = int(match.group(1))
