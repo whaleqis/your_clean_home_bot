@@ -1422,8 +1422,11 @@ async def run_webhook(app):
             "area": str(payload.get("area_hours", "")).strip()[:100],
             "estimate": round(estimate),
             "extras": str(payload.get("extras", "—")).strip()[:3000],
-            "contact_time": str(payload.get("preferred_date", "To be confirmed")).strip()[:100] or "To be confirmed",
-            "notes": str(payload.get("notes", "")).strip()[:2000],
+            "contact_time": "To be confirmed",
+            "notes": (
+                (f"Preferred date: {str(payload.get('preferred_date', '')).strip()[:100]}; ")
+                if payload.get("preferred_date") else ""
+            ) + str(payload.get("notes", "")).strip()[:1800],
         }
         telegram_user = type("MiniAppUser", (), {
             "id": int(user["id"]),
