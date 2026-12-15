@@ -85,7 +85,7 @@ T = {
     "time_intervals": ["🌅 09:00–12:00", "☀️ 12:00–15:00", "🌤️ 15:00–18:00", "🌙 18:00–21:00"],
     "time_any_text": "Ցանկացած ժամ", "admin_title": "🆕 Your Clean Home — ՆՈՐ ՀԱՅՏ",
     "admin_fields": ["Անուն", "Հեռախոս", "Ծառայություն", "Մակերես / ժամեր", "Մոտավոր արժեք", "Հասցե", "Կապի հարմար ժամ", "Telegram ID"],
-    "contact_error": "Չհաջողվեց ստանալ հեռախոսահամարը։ Փորձեք կրկին։"
+    "contact_error": "Չհաջողվեց ստանալ հեռախոսահամարը։ Փորձեք կրկին։",
     "review_title": "Ստուգեք հայտի տվյալները՝ նախքան ուղարկելը։ Անհրաժեշտության դեպքում կարող եք փոփոխել դաշտերը։",
     "review_name": "Անուն",
     "review_phone": "Հեռախոս",
@@ -150,7 +150,7 @@ T = {
     "time_intervals": ["🌅 09:00–12:00", "☀️ 12:00–15:00", "🌤️ 15:00–18:00", "🌙 18:00–21:00"],
     "time_any_text": "В любое время", "admin_title": "🆕 Your Clean Home — НОВАЯ ЗАЯВКА",
     "admin_fields": ["Имя", "Телефон", "Услуга", "Площадь / часы", "Примерная стоимость", "Адрес", "Удобное время связи", "Telegram ID"],
-    "contact_error": "Не удалось получить номер телефона. Попробуйте ещё раз."
+    "contact_error": "Не удалось получить номер телефона. Попробуйте ещё раз.",
     "review_title": "Проверьте данные заявки перед отправкой. При необходимости вы можете изменить отдельные поля.",
     "review_name": "Имя",
     "review_phone": "Телефон",
@@ -215,7 +215,7 @@ T = {
     "time_intervals": ["🌅 09:00–12:00", "☀️ 12:00–15:00", "🌤️ 15:00–18:00", "🌙 18:00–21:00"],
     "time_any_text": "Any time", "admin_title": "🆕 Your Clean Home — NEW REQUEST",
     "admin_fields": ["Name", "Phone", "Service", "Area / hours", "Estimated price", "Address", "Preferred contact time", "Telegram ID"],
-    "contact_error": "Could not receive the phone number. Please try again."
+    "contact_error": "Could not receive the phone number. Please try again.",
     "review_title": "Please review your request before sending. You can edit any detail if needed.",
     "review_name": "Name",
     "review_phone": "Phone",
