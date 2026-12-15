@@ -23,6 +23,7 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 LANG, MENU, SERVICE, AREA, HOURS, NAME, PHONE, ADDRESS, CONTACT_TIME, SERVICE_INFO, DRY_SELECTION, ADDONS = range(12)
+MANAGER_CHAT = 12
 
 LANGS = {
     "hy": {"name": "🇦🇲 Հայերեն", "welcome": "Ընտրեք լեզուն։"},
@@ -36,7 +37,7 @@ T = {
 "hy": {
     "welcome": "Բարի գալուստ Your Clean Home 💚🧹\n\nՄենք կօգնենք Ձեր տունը դարձնել մաքուր, թարմ ու հարմարավետ։\n\nԸնտրեք ցանկալի տարբերակը ներքևի մենյուից։",
     "menu_services": "🧹 Մեր ծառայությունները", "estimate": "💰 Մոտավոր հաշվարկել",
-    "request": "📝 Ուղարկել հայտ", "call": "📞 Զանգահարել մեզ",
+    "request": "📝 Ուղարկել հայտ", "call": "📞 Զանգահարել մեզ", "manager_chat": "💬 Գրել մենեջերին", "manager_prompt": "Գրեք Ձեր հաղորդագրությունը այստեղ։ Մեր մենեջերը կպատասխանի հնարավորինս շուտ։ 💚", "manager_sent": "Ձեր հաղորդագրությունն ուղարկվել է մենեջերին։ Կարող եք շարունակել գրել։", "manager_unavailable": "Հաղորդագրությունը չհաջողվեց ուղարկել։ Խնդրում ենք զանգահարել՝ 041 10 11 43։",
     "main": "⬅️ Գլխավոր մենյու", "back": "⬅️ Նախորդ քայլ",
     "change_lang": "🌐 Փոխել լեզուն",
     "services_title": "🧹 ՄԵՐ ԾԱՌԱՅՈՒԹՅՈՒՆՆԵՐԸ",
@@ -88,7 +89,7 @@ T = {
 "ru": {
     "welcome": "Добро пожаловать в Your Clean Home 💚🧹\n\nМы поможем сделать ваш дом чистым, свежим и уютным.\n\nВыберите нужный пункт в меню ниже.",
     "menu_services": "🧹 Наши услуги", "estimate": "💰 Рассчитать стоимость",
-    "request": "📝 Оставить заявку", "call": "📞 Позвонить нам",
+    "request": "📝 Оставить заявку", "call": "📞 Позвонить нам", "manager_chat": "💬 Написать менеджеру", "manager_prompt": "Напишите сообщение здесь. Наш менеджер ответит вам как можно скорее. 💚", "manager_sent": "Ваше сообщение отправлено менеджеру. Можете продолжать писать.", "manager_unavailable": "Не удалось отправить сообщение. Пожалуйста, позвоните: 041 10 11 43.",
     "main": "⬅️ Главное меню", "back": "⬅️ Назад",
     "change_lang": "🌐 Сменить язык",
     "services_title": "🧹 НАШИ УСЛУГИ",
@@ -139,7 +140,7 @@ T = {
 "en": {
     "welcome": "Welcome to Your Clean Home 💚🧹\n\nWe’ll help make your home clean, fresh, and comfortable.\n\nChoose an option from the menu below.",
     "menu_services": "🧹 Our services", "estimate": "💰 Estimate the price",
-    "request": "📝 Submit a request", "call": "📞 Call us",
+    "request": "📝 Submit a request", "call": "📞 Call us", "manager_chat": "💬 Chat with a manager", "manager_prompt": "Write your message here. Our manager will reply as soon as possible. 💚", "manager_sent": "Your message has been sent to the manager. You can keep writing.", "manager_unavailable": "We couldn’t send your message. Please call 041 10 11 43.",
     "main": "⬅️ Main menu", "back": "⬅️ Back",
     "change_lang": "🌐 Change language",
     "services_title": "🧹 OUR SERVICES",
@@ -248,7 +249,7 @@ def money(amount, context):
 
 def main_keyboard(context):
     t = T[lang(context)]
-    return ReplyKeyboardMarkup([[t["menu_services"], t["estimate"]], [t["request"], t["call"]], [t["change_lang"]]], resize_keyboard=True, is_persistent=True)
+    return ReplyKeyboardMarkup([[t["menu_services"], t["estimate"]], [t["request"], t["call"]], [t["manager_chat"]], [t["change_lang"]]], resize_keyboard=True, is_persistent=True)
 
 def language_keyboard():
     return ReplyKeyboardMarkup([[LANGS["hy"]["name"]], [LANGS["ru"]["name"]], [LANGS["en"]["name"]]], resize_keyboard=True)
@@ -1040,6 +1041,46 @@ async def finish_lead(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
     return MENU
 
+async def start_manager_chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.effective_message.reply_text(tr(context, "manager_prompt"), reply_markup=main_keyboard(context))
+    return MANAGER_CHAT
+
+async def manager_chat_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    text = (message.text or message.caption or "").strip()
+    t = T[lang(context)]
+    if text in (t["main"], t["back"]):
+        await message.reply_text(tr(context, "welcome"), reply_markup=main_keyboard(context))
+        return MENU
+    if not OWNER_CHAT_ID:
+        await message.reply_text(tr(context, "manager_unavailable"))
+        return MANAGER_CHAT
+    user = update.effective_user
+    header = f"💬 CLIENT MESSAGE\\nClient ID: {user.id}\\nName: {user.full_name}\\nUsername: @{user.username or 'not set'}\\nLanguage: {lang(context)}"
+    try:
+        await context.bot.send_message(chat_id=int(OWNER_CHAT_ID), text=header)
+        await context.bot.copy_message(chat_id=int(OWNER_CHAT_ID), from_chat_id=message.chat_id, message_id=message.message_id)
+        await message.reply_text(tr(context, "manager_sent"))
+    except Exception:
+        logger.exception("Could not forward customer message to manager")
+        await message.reply_text(tr(context, "manager_unavailable"))
+    return MANAGER_CHAT
+
+async def manager_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    replied = update.effective_message.reply_to_message
+    if not replied or not replied.text:
+        return
+    match = re.search(r"Client ID: (\\d+)", replied.text)
+    if not match:
+        return
+    client_id = int(match.group(1))
+    try:
+        await context.bot.copy_message(chat_id=client_id, from_chat_id=update.effective_chat.id, message_id=update.effective_message.message_id)
+        await update.effective_message.reply_text("✅ Reply sent to the customer.")
+    except Exception:
+        logger.exception("Could not send manager reply to customer %s", client_id)
+        await update.effective_message.reply_text("Could not send the reply. The customer may have blocked the bot.")
+
 async def call_us(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text(tr(context, "call_text"), reply_markup=main_keyboard(context))
     return MENU
@@ -1069,7 +1110,7 @@ async def resume_after_restart(update: Update, context: ContextTypes.DEFAULT_TYP
     for language, translations in T.items():
         button_texts = [
             translations["menu_services"], translations["estimate"],
-            translations["request"], translations["call"],
+            translations["request"], translations["call"], translations["manager_chat"],
             translations["change_lang"], translations["main"],
             translations["back"],
         ] + translations["service_names"]
@@ -1230,6 +1271,7 @@ def main():
                 MessageHandler(filters.Regex(r"^(💰 Մոտավոր հաշվարկել|💰 Рассчитать стоимость|💰 Estimate the price)$"), choose_estimate),
                 MessageHandler(filters.Regex(r"^(📝 Ուղարկել հայտ|📝 Оставить заявку|📝 Submit a request)$"), start_request),
                 MessageHandler(filters.Regex(r"^(📞 Զանգահարել մեզ|📞 Позвонить нам|📞 Call us)$"), call_us),
+                MessageHandler(filters.Regex(r"^(💬 Գրել մենեջերին|💬 Написать менеджеру|💬 Chat with a manager)$"), start_manager_chat),
                 MessageHandler(filters.Regex(r"^(🌐 Փոխել լեզուն|🌐 Сменить язык|🌐 Change language)$"), change_language),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, unknown_menu),
             ],
@@ -1247,10 +1289,12 @@ def main():
             PHONE: [MessageHandler(filters.CONTACT, receive_contact), MessageHandler(filters.TEXT & ~filters.COMMAND, enter_phone)],
             ADDRESS: [MessageHandler(filters.TEXT & ~filters.COMMAND, enter_address)],
             CONTACT_TIME: [MessageHandler(filters.TEXT & ~filters.COMMAND, enter_contact_time)],
+            MANAGER_CHAT: [MessageHandler(filters.ALL & ~filters.COMMAND, manager_chat_message)],
         },
         fallbacks=[CommandHandler("cancel", cancel)],
         allow_reentry=True,
     )
+    app.add_handler(MessageHandler(filters.User(user_id=int(OWNER_CHAT_ID)) & filters.REPLY & ~filters.COMMAND, manager_reply), group=-1)
     app.add_handler(conversation)
     app.add_handler(CommandHandler("stats", stats_command))
     app.add_handler(CommandHandler("orders", orders_command))
