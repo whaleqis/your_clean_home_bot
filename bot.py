@@ -342,6 +342,7 @@ def dry_keyboard(context, idx):
     if idx<len(DRY_PRODUCTS)-1: nav.append(InlineKeyboardButton(ui["next"],callback_data="dry:next"))
     if nav: rows.append(nav)
     rows.append([InlineKeyboardButton(ui["done"],callback_data="dry:done")])
+    rows.append([InlineKeyboardButton(T[lang(context)]["main"],callback_data="dry:main")])
     return InlineKeyboardMarkup(rows)
 
 async def show_dry_item(message, context, idx=None, edit=False):
@@ -360,6 +361,9 @@ async def dry_selection_callback(update: Update, context: ContextTypes.DEFAULT_T
     query=update.callback_query; await query.answer()
     parts=query.data.split(":")
     action=parts[1] if len(parts)>1 else ""
+    if action=="main":
+        await query.message.reply_text(tr(context, "welcome"), reply_markup=main_keyboard(context))
+        return MENU
     if action=="noop": return DRY_SELECTION
     idx=context.user_data.get("dry_index",0)
     if action in ("plus","minus") and len(parts)>2:
@@ -490,10 +494,7 @@ async def choose_service(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text(tr(context, "bad_service"), reply_markup=service_keyboard(context))
         return SERVICE
     context.user_data["service"] = sid
-    if context.user_data.get("flow") == "request":
-        context.user_data["request_step"] = "name"
-        await update.effective_message.reply_text(tr(context, "name_prompt"), reply_markup=step_keyboard(context))
-        return NAME
+    # Requests continue through the service-specific calculator first.
     if sid == "dry":
         context.user_data["dry_counts"] = {}
         context.user_data["dry_index"] = 0
@@ -569,6 +570,10 @@ def addon_keyboard(context):
                     InlineKeyboardButton("+",callback_data=f"addon:dryplus:{p['id']}")
                 ])
     rows.append([InlineKeyboardButton(ADDON_DONE[language],callback_data="addon:done")])
+    rows.append([
+        InlineKeyboardButton(T[language]["back"],callback_data="addon:back"),
+        InlineKeyboardButton(T[language]["main"],callback_data="addon:main"),
+    ])
     return InlineKeyboardMarkup(rows)
 
 def addon_caption(context):
@@ -585,6 +590,12 @@ async def show_addons(message,context,edit=False):
 async def addon_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q=update.callback_query; await q.answer(); parts=q.data.split(":"); action=parts[1]
     if action=="noop" or action=="drytitle": return ADDONS
+    if action=="main":
+        await q.message.reply_text(tr(context, "welcome"), reply_markup=main_keyboard(context))
+        return MENU
+    if action=="back":
+        await q.message.reply_text(tr(context, "choose_area"), reply_markup=area_keyboard(context))
+        return AREA
     if action=="done":
         base=context.user_data["base_estimate"]; extra=addon_total(context); total=base+extra
         context.user_data["estimate"]=total
