@@ -1054,14 +1054,14 @@ async def show_request_review(message, context):
     service = service_name(context, sid) if sid in SERVICE_IDS else "—"
     price = money(data["estimate"], context) if data.get("estimate") is not None else "—"
     summary = (
-        f"{t['review_title']}\\n\\n"
-        f"🧹 {t['review_service']}: {service}\\n"
-        f"📐 {t['review_area']}: {data.get('area', '—')}\\n"
-        f"💰 {t['review_price']}: {price}\\n"
-        f"➕ {t['review_extras']}: {data.get('extras', '—')}\\n\\n"
-        f"👤 {t['review_name']}: {data.get('name', '—')}\\n"
-        f"📞 {t['review_phone']}: {data.get('phone', '—')}\\n"
-        f"📍 {t['review_address']}: {data.get('address', '—')}\\n"
+        f"{t['review_title']}\n\n"
+        f"🧹 {t['review_service']}: {service}\n"
+        f"📐 {t['review_area']}: {data.get('area', '—')}\n"
+        f"💰 {t['review_price']}: {price}\n"
+        f"➕ {t['review_extras']}: {data.get('extras', '—')}\n\n"
+        f"👤 {t['review_name']}: {data.get('name', '—')}\n"
+        f"📞 {t['review_phone']}: {data.get('phone', '—')}\n"
+        f"📍 {t['review_address']}: {data.get('address', '—')}\n"
         f"🕒 {t['review_time']}: {data.get('contact_time', '—')}"
     )
     keyboard = InlineKeyboardMarkup([
