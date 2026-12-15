@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 LANG, MENU, SERVICE, AREA, HOURS, NAME, PHONE, ADDRESS, CONTACT_TIME, SERVICE_INFO, DRY_SELECTION, ADDONS = range(12)
 MANAGER_CHAT = 12
+CONFIRM = 13
 
 LANGS = {
     "hy": {"name": "🇦🇲 Հայերեն", "welcome": "Ընտրեք լեզուն։"},
@@ -85,6 +86,20 @@ T = {
     "time_any_text": "Ցանկացած ժամ", "admin_title": "🆕 Your Clean Home — ՆՈՐ ՀԱՅՏ",
     "admin_fields": ["Անուն", "Հեռախոս", "Ծառայություն", "Մակերես / ժամեր", "Մոտավոր արժեք", "Հասցե", "Կապի հարմար ժամ", "Telegram ID"],
     "contact_error": "Չհաջողվեց ստանալ հեռախոսահամարը։ Փորձեք կրկին։"
+    "review_title": "Ստուգեք հայտի տվյալները՝ նախքան ուղարկելը։ Անհրաժեշտության դեպքում կարող եք փոփոխել դաշտերը։",
+    "review_name": "Անուն",
+    "review_phone": "Հեռախոս",
+    "review_address": "Հասցե",
+    "review_time": "Կապի ժամ",
+    "review_service": "Ծառայություն",
+    "review_area": "Մակերես / ժամեր",
+    "review_price": "Մոտավոր արժեք",
+    "review_extras": "Հավելյալներ",
+    "confirm_send": "✅ Հաստատել և ուղարկել",
+    "edit_name": "✏️ Փոխել անունը",
+    "edit_phone": "✏️ Փոխել հեռախոսը",
+    "edit_address": "✏️ Փոխել հասցեն",
+    "edit_time": "✏️ Փոխել կապի ժամը",
 },
 "ru": {
     "welcome": "Добро пожаловать в Your Clean Home 💚🧹\n\nМы поможем сделать ваш дом чистым, свежим и уютным.\n\nВыберите нужный пункт в меню ниже.",
@@ -136,6 +151,20 @@ T = {
     "time_any_text": "В любое время", "admin_title": "🆕 Your Clean Home — НОВАЯ ЗАЯВКА",
     "admin_fields": ["Имя", "Телефон", "Услуга", "Площадь / часы", "Примерная стоимость", "Адрес", "Удобное время связи", "Telegram ID"],
     "contact_error": "Не удалось получить номер телефона. Попробуйте ещё раз."
+    "review_title": "Проверьте данные заявки перед отправкой. При необходимости вы можете изменить отдельные поля.",
+    "review_name": "Имя",
+    "review_phone": "Телефон",
+    "review_address": "Адрес",
+    "review_time": "Время связи",
+    "review_service": "Услуга",
+    "review_area": "Площадь / часы",
+    "review_price": "Примерная стоимость",
+    "review_extras": "Дополнительно",
+    "confirm_send": "✅ Подтвердить и отправить",
+    "edit_name": "✏️ Изменить имя",
+    "edit_phone": "✏️ Изменить телефон",
+    "edit_address": "✏️ Изменить адрес",
+    "edit_time": "✏️ Изменить время связи",
 },
 "en": {
     "welcome": "Welcome to Your Clean Home 💚🧹\n\nWe’ll help make your home clean, fresh, and comfortable.\n\nChoose an option from the menu below.",
@@ -187,6 +216,20 @@ T = {
     "time_any_text": "Any time", "admin_title": "🆕 Your Clean Home — NEW REQUEST",
     "admin_fields": ["Name", "Phone", "Service", "Area / hours", "Estimated price", "Address", "Preferred contact time", "Telegram ID"],
     "contact_error": "Could not receive the phone number. Please try again."
+    "review_title": "Please review your request before sending. You can edit any detail if needed.",
+    "review_name": "Name",
+    "review_phone": "Phone",
+    "review_address": "Address",
+    "review_time": "Contact time",
+    "review_service": "Service",
+    "review_area": "Area / hours",
+    "review_price": "Estimated price",
+    "review_extras": "Extras",
+    "confirm_send": "✅ Confirm and send",
+    "edit_name": "✏️ Edit name",
+    "edit_phone": "✏️ Edit phone",
+    "edit_address": "✏️ Edit address",
+    "edit_time": "✏️ Edit contact time",
 }
 }
 
@@ -747,13 +790,13 @@ async def enter_contact_time(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return ADDRESS
     if text == t["time_any"]:
         context.user_data["contact_time"] = t["time_any_text"]
-        return await finish_lead(update, context)
+        return await show_request_review(update.effective_message, context)
     if text not in t["time_intervals"]:
         await update.effective_message.reply_text(tr(context, "time_choose"), reply_markup=time_keyboard(context))
         return CONTACT_TIME
     # Save only the selected time window; do not ask for an exact hour.
     context.user_data["contact_time"] = text
-    return await finish_lead(update, context)
+    return await show_request_review(update.effective_message, context)
 
 async def save_lead_to_google_sheets(data, user, visible_service, language):
     """Send a completed customer request to the Google Apps Script web app."""
@@ -1002,6 +1045,53 @@ async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     else:
         lines.append("• Դեռ պատվերներ չկան։")
     await update.effective_message.reply_text("\n".join(lines))
+
+
+async def show_request_review(message, context):
+    data = context.user_data
+    t = T[lang(context)]
+    sid = data.get("service")
+    service = service_name(context, sid) if sid in SERVICE_IDS else "—"
+    price = money(data["estimate"], context) if data.get("estimate") is not None else "—"
+    summary = (
+        f"{t['review_title']}\\n\\n"
+        f"🧹 {t['review_service']}: {service}\\n"
+        f"📐 {t['review_area']}: {data.get('area', '—')}\\n"
+        f"💰 {t['review_price']}: {price}\\n"
+        f"➕ {t['review_extras']}: {data.get('extras', '—')}\\n\\n"
+        f"👤 {t['review_name']}: {data.get('name', '—')}\\n"
+        f"📞 {t['review_phone']}: {data.get('phone', '—')}\\n"
+        f"📍 {t['review_address']}: {data.get('address', '—')}\\n"
+        f"🕒 {t['review_time']}: {data.get('contact_time', '—')}"
+    )
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton(t["confirm_send"], callback_data="review:send")],
+        [InlineKeyboardButton(t["edit_name"], callback_data="review:name"), InlineKeyboardButton(t["edit_phone"], callback_data="review:phone")],
+        [InlineKeyboardButton(t["edit_address"], callback_data="review:address"), InlineKeyboardButton(t["edit_time"], callback_data="review:time")],
+    ])
+    await message.reply_text(summary, reply_markup=keyboard)
+    return CONFIRM
+
+
+async def request_review_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    t = T[lang(context)]
+    action = query.data.split(":", 1)[1]
+    if action == "send":
+        await query.edit_message_reply_markup(reply_markup=None)
+        return await finish_lead(update, context)
+    prompts = {
+        "name": (t["name_prompt"], NAME, step_keyboard(context)),
+        "phone": (t["phone_prompt"], PHONE, phone_keyboard(context)),
+        "address": (t["address_prompt"], ADDRESS, step_keyboard(context)),
+        "time": (t["time_prompt"], CONTACT_TIME, time_keyboard(context)),
+    }
+    if action in prompts:
+        prompt, state, keyboard = prompts[action]
+        await query.message.reply_text(prompt, reply_markup=keyboard)
+        return state
+    return CONFIRM
 
 
 async def finish_lead(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1306,6 +1396,7 @@ def main():
             PHONE: [MessageHandler(filters.CONTACT, receive_contact), MessageHandler(filters.TEXT & ~filters.COMMAND, enter_phone)],
             ADDRESS: [MessageHandler(filters.TEXT & ~filters.COMMAND, enter_address)],
             CONTACT_TIME: [MessageHandler(filters.TEXT & ~filters.COMMAND, enter_contact_time)],
+            CONFIRM: [CallbackQueryHandler(request_review_callback, pattern=r"^review:")],
             MANAGER_CHAT: [MessageHandler(filters.ALL & ~filters.COMMAND, manager_chat_message)],
         },
         fallbacks=[CommandHandler("cancel", cancel)],
