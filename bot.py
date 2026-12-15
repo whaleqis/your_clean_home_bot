@@ -1361,7 +1361,7 @@ async def run_webhook(app):
             now = int(__import__("time").time())
             if not received_hash or auth_date > now + 60 or now - auth_date > 86400:
                 return None
-            data_check_string = "\\n".join(
+            data_check_string = "\n".join(
                 f"{key}={value}" for key, value in sorted(fields.items())
             )
             secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
@@ -1439,14 +1439,14 @@ async def run_webhook(app):
         price = money(data["estimate"], type("MiniContext", (), {"user_data": {"lang": language}})())
         username = f"@{user.get('username')}" if user.get("username") else "not set"
         lead = (
-            "🆕 Your Clean Home — NEW MINI APP REQUEST\\n\\n"
-            f"👤 Name: {name}\\n📞 Phone: {phone}\\n"
-            f"🧹 Service: {visible_service}\\n📐 Area / hours: {data['area']}\\n"
-            f"💰 Estimated price: {price}\\n➕ Extras: {data['extras']}\\n"
-            f"📍 Address: {data['address'] or '—'}\\n"
-            f"📅 Preferred date: {data['contact_time']}\\n"
-            f"📝 Notes: {data['notes'] or '—'}\\n"
-            f"💬 Telegram: {username}\\n🆔 Telegram ID: {user['id']}\\n"
+            "🆕 Your Clean Home — NEW MINI APP REQUEST\n\n"
+            f"👤 Name: {name}\n📞 Phone: {phone}\n"
+            f"🧹 Service: {visible_service}\n📐 Area / hours: {data['area']}\n"
+            f"💰 Estimated price: {price}\n➕ Extras: {data['extras']}\n"
+            f"📍 Address: {data['address'] or '—'}\n"
+            f"📅 Preferred date: {data['contact_time']}\n"
+            f"📝 Notes: {data['notes'] or '—'}\n"
+            f"💬 Telegram: {username}\n🆔 Telegram ID: {user['id']}\n"
             f"📌 Status: {STATUS_LABELS['New']}"
         )
         if OWNER_CHAT_ID:
