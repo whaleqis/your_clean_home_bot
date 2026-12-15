@@ -459,6 +459,16 @@ async def dry_selection_callback(update: Update, context: ContextTypes.DEFAULT_T
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
+    user = update.effective_user
+    if user:
+        await sheets_action({
+            "action": "register_user",
+            "telegram_id": str(user.id),
+            "username": user.username or "",
+            "first_name": user.first_name or "",
+            "last_name": user.last_name or "",
+            "language": "",
+        })
     await update.effective_message.reply_text("Բարի գալուստ Your Clean Home 💚\nДобро пожаловать в Your Clean Home 💚\nWelcome to Your Clean Home 💚\n\nChoose your language / Ընտրեք լեզուն / Выберите язык:", reply_markup=language_keyboard())
     return LANG
 
@@ -470,6 +480,16 @@ async def choose_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return LANG
     context.user_data.clear()
     context.user_data["lang"] = selected
+    user = update.effective_user
+    if user:
+        await sheets_action({
+            "action": "register_user",
+            "telegram_id": str(user.id),
+            "username": user.username or "",
+            "first_name": user.first_name or "",
+            "last_name": user.last_name or "",
+            "language": selected,
+        })
     await update.effective_message.reply_text(tr(context, "welcome"), reply_markup=welcome_inline_keyboard(context))
     await update.effective_message.reply_text(tr(context, "menu_hint"), reply_markup=main_keyboard(context))
     return MENU
@@ -1058,15 +1078,27 @@ async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     stats = result.get("stats", {})
     statuses = stats.get("statuses", {})
     services = stats.get("services", {})
+    users = stats.get("users", {})
+    languages = users.get("languages", {})
     lines = [
-        "📊 Your Clean Home — պատվերների վիճակագրություն",
+        "📊 Your Clean Home — վիճակագրություն",
         "",
-        f"📦 Ընդհանուր պատվերներ՝ {stats.get('total', 0)}",
-        f"🆕 Նոր՝ {statuses.get('New', 0)}",
-        f"📞 Կապ հաստատված՝ {statuses.get('Contacted', 0)}",
-        f"✅ Հաստատված՝ {statuses.get('Confirmed', 0)}",
-        f"🧹 Ավարտված՝ {statuses.get('Completed', 0)}",
-        f"❌ Չեղարկված՝ {statuses.get('Cancelled', 0)}",
+        "👥 ՕԳՏԱՏԵՐԵՐ",
+        f"• Ընդհանուր՝ {users.get('total', 0)}",
+        f"• Այսօր՝ {users.get('today', 0)}",
+        f"• Այս շաբաթ՝ {users.get('this_week', 0)}",
+        f"• Այս ամիս՝ {users.get('this_month', 0)}",
+        f"• Հայերեն՝ {languages.get('hy', 0)}",
+        f"• Русский՝ {languages.get('ru', 0)}",
+        f"• English՝ {languages.get('en', 0)}",
+        "",
+        "📦 ՊԱՏՎԵՐՆԵՐ",
+        f"• Ընդհանուր՝ {stats.get('total', 0)}",
+        f"• Նոր՝ {statuses.get('New', 0)}",
+        f"• Կապ հաստատված՝ {statuses.get('Contacted', 0)}",
+        f"• Հաստատված՝ {statuses.get('Confirmed', 0)}",
+        f"• Ավարտված՝ {statuses.get('Completed', 0)}",
+        f"• Չեղարկված՝ {statuses.get('Cancelled', 0)}",
         "",
         "🧽 Ըստ ծառայությունների՝",
     ]
