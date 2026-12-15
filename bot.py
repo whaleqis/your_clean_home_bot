@@ -1068,6 +1068,7 @@ async def show_request_review(message, context):
         [InlineKeyboardButton(t["confirm_send"], callback_data="review:send")],
         [InlineKeyboardButton(t["edit_name"], callback_data="review:name"), InlineKeyboardButton(t["edit_phone"], callback_data="review:phone")],
         [InlineKeyboardButton(t["edit_address"], callback_data="review:address"), InlineKeyboardButton(t["edit_time"], callback_data="review:time")],
+        [InlineKeyboardButton(t["main"], callback_data="review:main")],
     ])
     await message.reply_text(summary, reply_markup=keyboard)
     return CONFIRM
@@ -1079,8 +1080,14 @@ async def request_review_callback(update: Update, context: ContextTypes.DEFAULT_
     t = T[lang(context)]
     action = query.data.split(":", 1)[1]
     if action == "send":
+        if context.user_data.get("request_step") == "submitting":
+            return CONFIRM
         await query.edit_message_reply_markup(reply_markup=None)
         return await finish_lead(update, context)
+    if action == "main":
+        context.user_data.clear()
+        await query.message.reply_text(tr(context, "welcome"), reply_markup=main_keyboard(context))
+        return MENU
     prompts = {
         "name": (t["name_prompt"], NAME, step_keyboard(context)),
         "phone": (t["phone_prompt"], PHONE, phone_keyboard(context)),
