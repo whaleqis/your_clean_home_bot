@@ -1109,6 +1109,113 @@ async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text("\n".join(lines))
 
 
+
+# Admin-only multilingual text broadcast conversation states.
+BROADCAST_HY, BROADCAST_RU, BROADCAST_EN, BROADCAST_CONFIRM = range(20, 24)
+
+async def broadcast_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if not OWNER_CHAT_ID or not user or str(user.id) != str(OWNER_CHAT_ID):
+        await update.effective_message.reply_text("This command is available to the bot owner only.")
+        return ConversationHandler.END
+    context.user_data["broadcast_messages"] = {}
+    await update.effective_message.reply_text(
+        "📣 Broadcast setup\n\nSend the Armenian version of the message."
+    )
+    return BROADCAST_HY
+
+
+async def broadcast_collect_hy(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["broadcast_messages"]["hy"] = update.effective_message.text
+    await update.effective_message.reply_text("Now send the Russian version.")
+    return BROADCAST_RU
+
+
+async def broadcast_collect_ru(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["broadcast_messages"]["ru"] = update.effective_message.text
+    await update.effective_message.reply_text("Now send the English version.")
+    return BROADCAST_EN
+
+
+async def broadcast_collect_en(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["broadcast_messages"]["en"] = update.effective_message.text
+    messages = context.user_data["broadcast_messages"]
+    preview = (
+        "📣 BROADCAST PREVIEW\n\n"
+        f"🇦🇲 Armenian:\n{messages['hy']}\n\n"
+        f"🇷🇺 Russian:\n{messages['ru']}\n\n"
+        f"🇬🇧 English:\n{messages['en']}\n\n"
+        "Confirm sending to all registered bot users?"
+    )
+    keyboard = InlineKeyboardMarkup([[
+        InlineKeyboardButton("✅ Send to everyone", callback_data="broadcast:confirm"),
+        InlineKeyboardButton("✖️ Cancel", callback_data="broadcast:cancel"),
+    ]])
+    await update.effective_message.reply_text(preview, reply_markup=keyboard)
+    return BROADCAST_CONFIRM
+
+
+async def broadcast_confirmation(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    user = update.effective_user
+    if not OWNER_CHAT_ID or not user or str(user.id) != str(OWNER_CHAT_ID):
+        await query.answer("Not authorized.", show_alert=True)
+        return ConversationHandler.END
+    await query.answer()
+    if query.data == "broadcast:cancel":
+        context.user_data.pop("broadcast_messages", None)
+        await query.edit_message_text("Broadcast cancelled. Nothing was sent.")
+        return ConversationHandler.END
+
+    await query.edit_message_reply_markup(reply_markup=None)
+    await query.message.reply_text("⏳ Sending messages…")
+    ok, result = await sheets_action({"action": "get_users"})
+    if not ok:
+        logger.error("Broadcast could not retrieve users: %s", result)
+        await query.message.reply_text("Could not retrieve registered users. Check the Apps Script deployment.")
+        context.user_data.pop("broadcast_messages", None)
+        return ConversationHandler.END
+
+    recipients = result.get("users", [])
+    messages = context.user_data.get("broadcast_messages", {})
+    sent = 0
+    failed = 0
+    blocked = 0
+    for recipient in recipients:
+        chat_id = str(recipient.get("telegram_id", "")).strip()
+        if not chat_id:
+            failed += 1
+            continue
+        language = str(recipient.get("language", "hy")).lower()
+        text = messages.get(language) or messages.get("hy", "")
+        try:
+            await context.bot.send_message(chat_id=int(chat_id), text=text)
+            sent += 1
+            await asyncio.sleep(0.05)
+        except Exception as exc:
+            failed += 1
+            error_name = type(exc).__name__
+            if error_name in ("Forbidden", "ChatNotFound"):
+                blocked += 1
+            logger.warning("Broadcast delivery failed for Telegram user %s (%s)", chat_id, error_name)
+
+    context.user_data.pop("broadcast_messages", None)
+    await query.message.reply_text(
+        "📊 Broadcast finished\n\n"
+        f"👥 Recipients: {len(recipients)}\n"
+        f"✅ Sent: {sent}\n"
+        f"❌ Failed: {failed}\n"
+        f"🚫 Blocked/unreachable: {blocked}"
+    )
+    return ConversationHandler.END
+
+
+async def broadcast_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data.pop("broadcast_messages", None)
+    await update.effective_message.reply_text("Broadcast cancelled. Nothing was sent.")
+    return ConversationHandler.END
+
+
 async def show_request_review(message, context):
     data = context.user_data
     t = T[lang(context)]
@@ -1695,6 +1802,19 @@ def main():
     )
     app.add_handler(MessageHandler(filters.User(user_id=int(OWNER_CHAT_ID)) & filters.REPLY & ~filters.COMMAND, manager_reply), group=-1)
     app.add_handler(conversation)
+
+    broadcast_conversation = ConversationHandler(
+        entry_points=[CommandHandler("broadcast", broadcast_start)],
+        states={
+            BROADCAST_HY: [MessageHandler(filters.TEXT & ~filters.COMMAND, broadcast_collect_hy)],
+            BROADCAST_RU: [MessageHandler(filters.TEXT & ~filters.COMMAND, broadcast_collect_ru)],
+            BROADCAST_EN: [MessageHandler(filters.TEXT & ~filters.COMMAND, broadcast_collect_en)],
+            BROADCAST_CONFIRM: [CallbackQueryHandler(broadcast_confirmation, pattern=r"^broadcast:(confirm|cancel)$")],
+        },
+        fallbacks=[CommandHandler("cancel", broadcast_cancel)],
+        allow_reentry=True,
+    )
+    app.add_handler(broadcast_conversation)
     app.add_handler(CommandHandler("stats", stats_command))
     app.add_handler(CommandHandler("orders", orders_command))
     app.add_handler(CallbackQueryHandler(order_filter_callback, pattern=r"^orderfilter:"))
