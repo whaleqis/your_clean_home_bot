@@ -1350,16 +1350,30 @@ async def run_webhook(app):
         return web.json_response(payload, status=status, headers=headers)
 
     def validate_telegram_init_data(init_data):
-        """Verify Telegram Mini App initData using the official WebApp HMAC scheme."""
+        """Verify Telegram Mini App initData; log rejection reasons without sensitive values."""
         from urllib.parse import parse_qsl
-        if not BOT_TOKEN or not init_data or len(init_data) > 8192:
+        if not BOT_TOKEN:
+            logger.error("Mini App auth rejected: BOT_TOKEN is not configured.")
+            return None
+        if not init_data:
+            logger.warning("Mini App auth rejected: initData is empty.")
+            return None
+        if len(init_data) > 8192:
+            logger.warning("Mini App auth rejected: initData exceeds size limit.")
             return None
         try:
             fields = dict(parse_qsl(init_data, keep_blank_values=True, strict_parsing=True))
             received_hash = fields.pop("hash", "")
             auth_date = int(fields.get("auth_date", "0"))
             now = int(__import__("time").time())
-            if not received_hash or auth_date > now + 60 or now - auth_date > 86400:
+            if not received_hash:
+                logger.warning("Mini App auth rejected: hash is missing.")
+                return None
+            if auth_date > now + 60:
+                logger.warning("Mini App auth rejected: auth_date is in the future.")
+                return None
+            if now - auth_date > 86400:
+                logger.warning("Mini App auth rejected: initData is older than 24 hours.")
                 return None
             data_check_string = "\n".join(
                 f"{key}={value}" for key, value in sorted(fields.items())
@@ -1367,12 +1381,15 @@ async def run_webhook(app):
             secret_key = hmac.new(BOT_TOKEN.encode(), b"WebAppData", hashlib.sha256).digest()
             calculated_hash = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
             if not hmac.compare_digest(calculated_hash, received_hash):
+                logger.warning("Mini App auth rejected: HMAC signature mismatch (check that Render BOT_TOKEN belongs to this bot).")
                 return None
             user = json.loads(fields.get("user", "{}"))
             if not isinstance(user, dict) or not user.get("id"):
+                logger.warning("Mini App auth rejected: user field is missing or invalid.")
                 return None
             return user
         except (ValueError, TypeError, json.JSONDecodeError):
+            logger.warning("Mini App auth rejected: initData could not be parsed.")
             return None
 
     async def miniapp_options(request):
