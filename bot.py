@@ -41,6 +41,7 @@ T = {
 "hy": {
     "welcome": "Բարի գալուստ Your Clean Home 💚🧹\n\nՑանկանո՞ւմ եք պատվիրել մաքրություն։ Սեղմեք ներքևի կոճակը՝ ծառայությունն ընտրելու, մոտավոր արժեքը հաշվարկելու և հայտ ուղարկելու համար։\n\nՀարցերի դեպքում կարող եք նաև գրել մենեջերին կամ զանգահարել մեզ։",
     "open_app": "🧹 Պատվիրել մաքրում",
+    "menu_hint": "Կարող եք նաև օգտվել ներքևի ընտրացանկից։",
     "menu_services": "🧹 Մեր ծառայությունները", "estimate": "💰 Մոտավոր հաշվարկել",
     "request": "📝 Ուղարկել հայտ", "call": "📞 Զանգահարել մեզ", "manager_chat": "💬 Գրել մենեջերին", "manager_prompt": "Գրեք Ձեր հաղորդագրությունը այստեղ։ Մեր մենեջերը կպատասխանի հնարավորինս շուտ։ 💚", "manager_sent": "Ձեր հաղորդագրությունն ուղարկվել է մենեջերին։ Կարող եք շարունակել գրել։", "manager_unavailable": "Հաղորդագրությունը չհաջողվեց ուղարկել։ Խնդրում ենք զանգահարել՝ 041 10 11 43։",
     "main": "⬅️ Գլխավոր մենյու", "back": "⬅️ Նախորդ քայլ",
@@ -109,6 +110,7 @@ T = {
 "ru": {
     "welcome": "Добро пожаловать в Your Clean Home 💚🧹\n\nХотите заказать уборку? Нажмите кнопку ниже, чтобы выбрать услугу, рассчитать примерную стоимость и отправить заявку.\n\nЕсли у вас есть вопросы, вы также можете написать менеджеру или позвонить нам.",
     "open_app": "🧹 Заказать уборку",
+    "menu_hint": "Вы также можете воспользоваться меню внизу.",
     "menu_services": "🧹 Наши услуги", "estimate": "💰 Рассчитать стоимость",
     "request": "📝 Оставить заявку", "call": "📞 Позвонить нам", "manager_chat": "💬 Написать менеджеру", "manager_prompt": "Напишите сообщение здесь. Наш менеджер ответит вам как можно скорее. 💚", "manager_sent": "Ваше сообщение отправлено менеджеру. Можете продолжать писать.", "manager_unavailable": "Не удалось отправить сообщение. Пожалуйста, позвоните: 041 10 11 43.",
     "main": "⬅️ Главное меню", "back": "⬅️ Назад",
@@ -176,6 +178,7 @@ T = {
 "en": {
     "welcome": "Welcome to Your Clean Home 💚🧹\n\nWould you like to book a cleaning? Tap the button below to choose a service, estimate the price, and send your request.\n\nIf you have questions, you can also message the manager or call us.",
     "open_app": "🧹 Book a cleaning",
+    "menu_hint": "You can also use the menu below.",
     "menu_services": "🧹 Our services", "estimate": "💰 Estimate the price",
     "request": "📝 Submit a request", "call": "📞 Call us", "manager_chat": "💬 Chat with a manager", "manager_prompt": "Write your message here. Our manager will reply as soon as possible. 💚", "manager_sent": "Your message has been sent to the manager. You can keep writing.", "manager_unavailable": "We couldn’t send your message. Please call 041 10 11 43.",
     "main": "⬅️ Main menu", "back": "⬅️ Back",
@@ -298,6 +301,12 @@ def money(amount, context):
     if lang(context) == "ru":
         return f"{amount:,.0f} драм"
     return f"{amount:,.0f}".replace(",", " ") + " դրամ"
+
+def welcome_inline_keyboard(context):
+    t = T[lang(context)]
+    miniapp_url = os.getenv("TELEGRAM_MINI_APP_URL", "https://www.yourcleanhome.org/").strip()
+    return InlineKeyboardMarkup([[InlineKeyboardButton(t["open_app"], web_app=WebAppInfo(url=miniapp_url))]])
+
 
 def main_keyboard(context):
     t = T[lang(context)]
@@ -461,7 +470,8 @@ async def choose_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return LANG
     context.user_data.clear()
     context.user_data["lang"] = selected
-    await update.effective_message.reply_text(tr(context, "welcome"), reply_markup=main_keyboard(context))
+    await update.effective_message.reply_text(tr(context, "welcome"), reply_markup=welcome_inline_keyboard(context))
+    await update.effective_message.reply_text(tr(context, "menu_hint"), reply_markup=main_keyboard(context))
     return MENU
 
 async def change_language(update: Update, context: ContextTypes.DEFAULT_TYPE):
