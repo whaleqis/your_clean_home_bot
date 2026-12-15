@@ -298,7 +298,9 @@ def money(amount, context):
 
 def main_keyboard(context):
     t = T[lang(context)]
-    return ReplyKeyboardMarkup([[t["menu_services"], t["estimate"]], [t["request"], t["call"]], [t["manager_chat"]], [t["change_lang"]]], resize_keyboard=True, is_persistent=True)
+    miniapp_url = os.getenv("TELEGRAM_MINI_APP_URL", "https://www.yourcleanhome.org/").strip()
+    open_app = KeyboardButton("🧹 Open Your Clean Home", web_app=WebAppInfo(url=miniapp_url))
+    return ReplyKeyboardMarkup([[open_app], [t["call"]], [t["manager_chat"]], [t["change_lang"]]], resize_keyboard=True, is_persistent=True)
 
 def language_keyboard():
     return ReplyKeyboardMarkup([[LANGS["hy"]["name"]], [LANGS["ru"]["name"]], [LANGS["en"]["name"]]], resize_keyboard=True)
@@ -1299,19 +1301,11 @@ async def resume_after_restart(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 async def unknown_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # Recover if the conversation state was lost but this user's request step remains.
-    step = context.user_data.get("request_step")
-    if step == "name":
-        return await enter_name(update, context)
-    if step == "phone":
-        if update.effective_message.contact:
-            return await receive_contact(update, context)
-        return await enter_phone(update, context)
-    if step == "address":
-        return await enter_address(update, context)
-    if step == "contact_time":
-        return await enter_contact_time(update, context)
-    await update.effective_message.reply_text(tr(context, "unknown"), reply_markup=main_keyboard(context))
+    # Customer ordering now happens in the Mini App. Do not restart legacy flows.
+    await update.effective_message.reply_text(
+        tr(context, "welcome"),
+        reply_markup=main_keyboard(context),
+    )
     return MENU
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1537,59 +1531,15 @@ def main():
         raise RuntimeError("BOT_TOKEN was not found. Check your environment variables.")
     app = Application.builder().token(BOT_TOKEN).build()
     conversation = ConversationHandler(
-        entry_points=[
-            CommandHandler("start", start),
-            # Recover only recognized keyboard buttons after a redeploy.
-            # Do not catch arbitrary text here: names like "Kris" must reach NAME state.
-            MessageHandler(
-                filters.Regex(
-                    "^(?:" + "|".join(re.escape(text) for text in sorted({
-                        name
-                        for translations in T.values()
-                        for name in (
-                            translations["menu_services"], translations["estimate"],
-                            translations["request"], translations["call"],
-                            translations["change_lang"], translations["main"],
-                            translations["back"], translations["other_area"],
-                            translations["other_hours"], translations["send_phone"],
-                            translations["type_phone"], translations["time_any"],
-                            *translations["service_names"], *translations["time_intervals"],
-                        )
-                    } | {entry["name"] for entry in LANGS.values()})) + ")$"
-                ) & filters.TEXT & ~filters.COMMAND,
-                resume_after_restart,
-            ),
-            CallbackQueryHandler(
-                show_service_details,
-                pattern=r"^svc:(regular|deep|post|steam|dry|ironing|main)$",
-            ),
-        ],
+        entry_points=[CommandHandler("start", start)],
         states={
             LANG: [MessageHandler(filters.TEXT & ~filters.COMMAND, choose_language)],
             MENU: [
-                MessageHandler(filters.Regex(r"^(🧹 Մեր ծառայությունները|🧹 Наши услуги|🧹 Our services)$"), show_services),
-                MessageHandler(filters.Regex(r"^(💰 Մոտավոր հաշվարկել|💰 Рассчитать стоимость|💰 Estimate the price)$"), choose_estimate),
-                MessageHandler(filters.Regex(r"^(📝 Ուղարկել հայտ|📝 Оставить заявку|📝 Submit a request)$"), start_request),
                 MessageHandler(filters.Regex(r"^(📞 Զանգահարել մեզ|📞 Позвонить нам|📞 Call us)$"), call_us),
                 MessageHandler(filters.Regex(r"^(💬 Գրել մենեջերին|💬 Написать менеджеру|💬 Chat with a manager)$"), start_manager_chat),
                 MessageHandler(filters.Regex(r"^(🌐 Փոխել լեզուն|🌐 Сменить язык|🌐 Change language)$"), change_language),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, unknown_menu),
             ],
-            SERVICE: [MessageHandler(filters.TEXT & ~filters.COMMAND, choose_service)],
-            SERVICE_INFO: [CallbackQueryHandler(show_service_details, pattern=r"^svc:(regular|deep|post|steam|dry|ironing|main)$"), MessageHandler(filters.TEXT & ~filters.COMMAND, show_services)],
-            ADDONS: [CallbackQueryHandler(addon_callback, pattern=r"^addon:")],
-            DRY_SELECTION: [
-                CallbackQueryHandler(dry_selection_callback, pattern=r"^dry:"),
-                CallbackQueryHandler(show_service_details, pattern=r"^svc:(regular|deep|post|steam|dry|ironing|main)$"),
-                MessageHandler(filters.TEXT & ~filters.COMMAND, unknown_menu),
-            ],
-            AREA: [MessageHandler(filters.TEXT & ~filters.COMMAND, enter_area)],
-            HOURS: [MessageHandler(filters.TEXT & ~filters.COMMAND, enter_hours)],
-            NAME: [MessageHandler(filters.TEXT & ~filters.COMMAND, enter_name)],
-            PHONE: [MessageHandler(filters.CONTACT, receive_contact), MessageHandler(filters.TEXT & ~filters.COMMAND, enter_phone)],
-            ADDRESS: [MessageHandler(filters.TEXT & ~filters.COMMAND, enter_address)],
-            CONTACT_TIME: [MessageHandler(filters.TEXT & ~filters.COMMAND, enter_contact_time)],
-            CONFIRM: [CallbackQueryHandler(request_review_callback, pattern=r"^review:")],
             MANAGER_CHAT: [MessageHandler(filters.ALL & ~filters.COMMAND, manager_chat_message)],
         },
         fallbacks=[CommandHandler("cancel", cancel)],
