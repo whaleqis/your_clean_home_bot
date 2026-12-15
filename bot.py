@@ -1767,6 +1767,7 @@ async def run_webhook(app):
     server.router.add_post("/miniapp/order", miniapp_order)
     runner = web.AppRunner(server)
     await app.initialize()
+    await configure_bot_commands(app)
     await app.bot.set_webhook(
         url=f"{base_url}/telegram",
         secret_token=webhook_secret,
