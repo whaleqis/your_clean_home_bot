@@ -342,7 +342,10 @@ def dry_keyboard(context, idx):
     if idx<len(DRY_PRODUCTS)-1: nav.append(InlineKeyboardButton(ui["next"],callback_data="dry:next"))
     if nav: rows.append(nav)
     rows.append([InlineKeyboardButton(ui["done"],callback_data="dry:done")])
-    rows.append([InlineKeyboardButton(T[lang(context)]["main"],callback_data="dry:main")])
+    rows.append([
+        InlineKeyboardButton(T[lang(context)]["back"],callback_data="dry:back"),
+        InlineKeyboardButton(T[lang(context)]["main"],callback_data="dry:main"),
+    ])
     return InlineKeyboardMarkup(rows)
 
 async def show_dry_item(message, context, idx=None, edit=False):
@@ -364,6 +367,9 @@ async def dry_selection_callback(update: Update, context: ContextTypes.DEFAULT_T
     if action=="main":
         await query.message.reply_text(tr(context, "welcome"), reply_markup=main_keyboard(context))
         return MENU
+    if action=="back":
+        await query.message.reply_text(tr(context, "choose_service"), reply_markup=service_keyboard(context))
+        return SERVICE
     if action=="noop": return DRY_SELECTION
     idx=context.user_data.get("dry_index",0)
     if action in ("plus","minus") and len(parts)>2:
@@ -609,7 +615,7 @@ async def addon_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             qty=context.user_data.get("addon_dry",{}).get(p["id"],0)
             if qty: summary.append(f"• {p['name'][lang(context)]} × {qty}: {money(p['price']*qty,context)}")
         context.user_data["extras"] = "\n".join(summary) if summary else ADDON_SKIP[lang(context)]
-        await q.message.reply_text(f"{T[lang(context)]['estimate_price']}: {money(base,context)}\n{T[lang(context)]['extras_title']}: {money(extra,context)}\n💰 Ընդհանուր՝ {money(total,context)}\n\n{context.user_data['extras']}\n\n{T[lang(context)]['result_more']}",reply_markup=result_keyboard(context))
+        await q.message.reply_text(f"{T[lang(context)]['estimate_price']}: {money(base,context)}\n{T[lang(context)]['extras_title']}: {money(extra,context)}\n💰 {({'hy':'Ընդհանուր','ru':'Итого','en':'Total'}[lang(context)])}: {money(total,context)}\n\n{context.user_data['extras']}\n\n{T[lang(context)]['result_more']}",reply_markup=result_keyboard(context))
         return MENU
     item=parts[2] if len(parts)>2 else ""
     if action in ("toggle","plus","minus"):
