@@ -39,7 +39,8 @@ LANGS = {
 SERVICE_IDS = ["regular", "deep", "post", "steam", "dry", "ironing"]
 T = {
 "hy": {
-    "welcome": "Բարի գալուստ Your Clean Home 💚🧹\n\nՄենք կօգնենք Ձեր տունը դարձնել մաքուր, թարմ ու հարմարավետ։\n\nԸնտրեք ցանկալի տարբերակը ներքևի մենյուից։",
+    "welcome": "Բարի գալուստ Your Clean Home 💚🧹\n\nՄաքրության ծառայություն պատվիրելու ամենահեշտ տարբերակը մեր հավելվածն է։\n\n👇 Սեղմեք ներքևի «Բացել հավելվածը» կոճակը՝ ծառայությունն ընտրելու, մոտավոր արժեքը հաշվարկելու և հայտ ուղարկելու համար։\n\nՀարցերի դեպքում կարող եք նաև գրել մենեջերին կամ զանգահարել մեզ։",
+    "open_app": "🧹 Բացել հավելվածը",
     "menu_services": "🧹 Մեր ծառայությունները", "estimate": "💰 Մոտավոր հաշվարկել",
     "request": "📝 Ուղարկել հայտ", "call": "📞 Զանգահարել մեզ", "manager_chat": "💬 Գրել մենեջերին", "manager_prompt": "Գրեք Ձեր հաղորդագրությունը այստեղ։ Մեր մենեջերը կպատասխանի հնարավորինս շուտ։ 💚", "manager_sent": "Ձեր հաղորդագրությունն ուղարկվել է մենեջերին։ Կարող եք շարունակել գրել։", "manager_unavailable": "Հաղորդագրությունը չհաջողվեց ուղարկել։ Խնդրում ենք զանգահարել՝ 041 10 11 43։",
     "main": "⬅️ Գլխավոր մենյու", "back": "⬅️ Նախորդ քայլ",
@@ -106,7 +107,8 @@ T = {
     "edit_time": "✏️ Փոխել կապի ժամը",
 },
 "ru": {
-    "welcome": "Добро пожаловать в Your Clean Home 💚🧹\n\nМы поможем сделать ваш дом чистым, свежим и уютным.\n\nВыберите нужный пункт в меню ниже.",
+    "welcome": "Добро пожаловать в Your Clean Home 💚🧹\n\nСамый простой способ заказать уборку — воспользоваться нашим приложением.\n\n👇 Нажмите кнопку «Открыть приложение» ниже, чтобы выбрать услугу, рассчитать примерную стоимость и отправить заявку.\n\nЕсли у вас есть вопросы, вы также можете написать менеджеру или позвонить нам.",
+    "open_app": "🧹 Открыть приложение",
     "menu_services": "🧹 Наши услуги", "estimate": "💰 Рассчитать стоимость",
     "request": "📝 Оставить заявку", "call": "📞 Позвонить нам", "manager_chat": "💬 Написать менеджеру", "manager_prompt": "Напишите сообщение здесь. Наш менеджер ответит вам как можно скорее. 💚", "manager_sent": "Ваше сообщение отправлено менеджеру. Можете продолжать писать.", "manager_unavailable": "Не удалось отправить сообщение. Пожалуйста, позвоните: 041 10 11 43.",
     "main": "⬅️ Главное меню", "back": "⬅️ Назад",
@@ -172,7 +174,8 @@ T = {
     "edit_time": "✏️ Изменить время связи",
 },
 "en": {
-    "welcome": "Welcome to Your Clean Home 💚🧹\n\nWe’ll help make your home clean, fresh, and comfortable.\n\nChoose an option from the menu below.",
+    "welcome": "Welcome to Your Clean Home 💚🧹\n\nThe easiest way to book a cleaning is through our Mini App.\n\n👇 Tap “Open Mini App” below to choose a service, estimate the price, and submit your request.\n\nIf you have questions, you can also message the manager or call us.",
+    "open_app": "🧹 Open Mini App",
     "menu_services": "🧹 Our services", "estimate": "💰 Estimate the price",
     "request": "📝 Submit a request", "call": "📞 Call us", "manager_chat": "💬 Chat with a manager", "manager_prompt": "Write your message here. Our manager will reply as soon as possible. 💚", "manager_sent": "Your message has been sent to the manager. You can keep writing.", "manager_unavailable": "We couldn’t send your message. Please call 041 10 11 43.",
     "main": "⬅️ Main menu", "back": "⬅️ Back",
@@ -299,7 +302,7 @@ def money(amount, context):
 def main_keyboard(context):
     t = T[lang(context)]
     miniapp_url = os.getenv("TELEGRAM_MINI_APP_URL", "https://www.yourcleanhome.org/").strip()
-    open_app = KeyboardButton("🧹 Open Your Clean Home", web_app=WebAppInfo(url=miniapp_url))
+    open_app = KeyboardButton(t["open_app"], web_app=WebAppInfo(url=miniapp_url))
     return ReplyKeyboardMarkup([[open_app], [t["call"]], [t["manager_chat"]], [t["change_lang"]]], resize_keyboard=True, is_persistent=True)
 
 def language_keyboard():
