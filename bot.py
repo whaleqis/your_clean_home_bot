@@ -11,7 +11,7 @@ import urllib.request
 from dotenv import load_dotenv
 from aiohttp import web
 from pathlib import Path
-from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto, ReplyKeyboardRemove, MenuButtonWebApp, WebAppInfo
+from telegram import Update, BotCommand, BotCommandScopeDefault, BotCommandScopeChat, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto, ReplyKeyboardRemove, MenuButtonWebApp, WebAppInfo
 from telegram.ext import (
     Application, CommandHandler, MessageHandler, ConversationHandler,
     ContextTypes, filters, CallbackQueryHandler,
@@ -24,6 +24,26 @@ GOOGLE_SHEETS_URL = os.getenv("GOOGLE_SHEETS_URL", "").strip()
 GOOGLE_SHEETS_SECRET = os.getenv("GOOGLE_SHEETS_SECRET", "").strip()
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+
+async def configure_bot_commands(app: Application):
+    """Expose useful slash-command suggestions in Telegram."""
+    public_commands = [
+        BotCommand("start", "Open the main menu / start the bot"),
+        BotCommand("cancel", "Cancel the current action"),
+    ]
+    await app.bot.set_my_commands(public_commands, scope=BotCommandScopeDefault())
+
+    if OWNER_CHAT_ID:
+        admin_commands = public_commands + [
+            BotCommand("orders", "View customer orders"),
+            BotCommand("stats", "View bot statistics"),
+            BotCommand("broadcast", "Send a multilingual announcement"),
+        ]
+        await app.bot.set_my_commands(
+            admin_commands,
+            scope=BotCommandScopeChat(chat_id=int(OWNER_CHAT_ID)),
+        )
 
 LANG, MENU, SERVICE, AREA, HOURS, NAME, PHONE, ADDRESS, CONTACT_TIME, SERVICE_INFO, DRY_SELECTION, ADDONS = range(12)
 MANAGER_CHAT = 12
@@ -1778,7 +1798,7 @@ async def run_webhook(app):
 def main():
     if not BOT_TOKEN:
         raise RuntimeError("BOT_TOKEN was not found. Check your environment variables.")
-    app = Application.builder().token(BOT_TOKEN).build()
+    app = Application.builder().token(BOT_TOKEN).post_init(configure_bot_commands).build()
     conversation = ConversationHandler(
         entry_points=[CommandHandler("start", start)],
         states={
