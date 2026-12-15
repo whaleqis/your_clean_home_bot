@@ -730,6 +730,8 @@ async def enter_name(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text(tr(context, "bad_name"), reply_markup=step_keyboard(context))
         return NAME
     context.user_data["name"] = text
+    if context.user_data.pop("editing_review_field", None) == "name":
+        return await show_request_review(update.effective_message, context)
     context.user_data["request_step"] = "phone"
     await update.effective_message.reply_text(tr(context, "phone_prompt"), reply_markup=phone_keyboard(context))
     return PHONE
@@ -750,6 +752,8 @@ async def enter_phone(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text(tr(context, "bad_phone"), reply_markup=phone_keyboard(context))
         return PHONE
     context.user_data["phone"] = normalized
+    if context.user_data.pop("editing_review_field", None) == "phone":
+        return await show_request_review(update.effective_message, context)
     context.user_data["request_step"] = "address"
     await update.effective_message.reply_text(tr(context, "address_prompt"), reply_markup=step_keyboard(context))
     return ADDRESS
@@ -760,6 +764,8 @@ async def receive_contact(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text(tr(context, "contact_error"), reply_markup=phone_keyboard(context))
         return PHONE
     context.user_data["phone"] = contact.phone_number
+    if context.user_data.pop("editing_review_field", None) == "phone":
+        return await show_request_review(update.effective_message, context)
     context.user_data["request_step"] = "address"
     await update.effective_message.reply_text(tr(context, "address_prompt"), reply_markup=step_keyboard(context))
     return ADDRESS
@@ -776,6 +782,8 @@ async def enter_address(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text(tr(context, "bad_address"), reply_markup=step_keyboard(context))
         return ADDRESS
     context.user_data["address"] = text
+    if context.user_data.pop("editing_review_field", None) == "address":
+        return await show_request_review(update.effective_message, context)
     context.user_data["request_step"] = "contact_time"
     await update.effective_message.reply_text(tr(context, "time_prompt"), reply_markup=time_keyboard(context))
     return CONTACT_TIME
@@ -1095,6 +1103,7 @@ async def request_review_callback(update: Update, context: ContextTypes.DEFAULT_
         "time": (t["time_prompt"], CONTACT_TIME, time_keyboard(context)),
     }
     if action in prompts:
+        context.user_data["editing_review_field"] = action
         prompt, state, keyboard = prompts[action]
         await query.message.reply_text(prompt, reply_markup=keyboard)
         return state
