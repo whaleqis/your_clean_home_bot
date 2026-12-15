@@ -1140,18 +1140,17 @@ async def broadcast_collect_ru(update: Update, context: ContextTypes.DEFAULT_TYP
 async def broadcast_collect_en(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["broadcast_messages"]["en"] = update.effective_message.text
     messages = context.user_data["broadcast_messages"]
-    preview = (
-        "📣 BROADCAST PREVIEW\n\n"
-        f"🇦🇲 Armenian:\n{messages['hy']}\n\n"
-        f"🇷🇺 Russian:\n{messages['ru']}\n\n"
-        f"🇬🇧 English:\n{messages['en']}\n\n"
-        "Confirm sending to all registered bot users?"
-    )
+    await update.effective_message.reply_text("📣 BROADCAST PREVIEW — Armenian\\n\\n" + messages["hy"])
+    await update.effective_message.reply_text("🇷🇺 Russian\\n\\n" + messages["ru"])
+    await update.effective_message.reply_text("🇬🇧 English\\n\\n" + messages["en"])
     keyboard = InlineKeyboardMarkup([[
         InlineKeyboardButton("✅ Send to everyone", callback_data="broadcast:confirm"),
         InlineKeyboardButton("✖️ Cancel", callback_data="broadcast:cancel"),
     ]])
-    await update.effective_message.reply_text(preview, reply_markup=keyboard)
+    await update.effective_message.reply_text(
+        "Confirm sending these messages to all registered bot users?",
+        reply_markup=keyboard,
+    )
     return BROADCAST_CONFIRM
 
 
@@ -1814,7 +1813,7 @@ def main():
         fallbacks=[CommandHandler("cancel", broadcast_cancel)],
         allow_reentry=True,
     )
-    app.add_handler(broadcast_conversation)
+    app.add_handler(broadcast_conversation, group=1)
     app.add_handler(CommandHandler("stats", stats_command))
     app.add_handler(CommandHandler("orders", orders_command))
     app.add_handler(CallbackQueryHandler(order_filter_callback, pattern=r"^orderfilter:"))
