@@ -1378,7 +1378,7 @@ async def run_webhook(app):
             data_check_string = "\n".join(
                 f"{key}={value}" for key, value in sorted(fields.items())
             )
-            secret_key = hmac.new(BOT_TOKEN.encode(), b"WebAppData", hashlib.sha256).digest()
+            secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
             calculated_hash = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
             if not hmac.compare_digest(calculated_hash, received_hash):
                 logger.warning("Mini App auth rejected: HMAC signature mismatch (check that Render BOT_TOKEN belongs to this bot).")
