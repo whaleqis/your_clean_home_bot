@@ -4,12 +4,14 @@ import logging
 import json
 import uuid
 import asyncio
+import hmac
+import hashlib
 import urllib.request
 
 from dotenv import load_dotenv
 from aiohttp import web
 from pathlib import Path
-from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto, ReplyKeyboardRemove
+from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto, ReplyKeyboardRemove, MenuButtonWebApp, WebAppInfo
 from telegram.ext import (
     Application, CommandHandler, MessageHandler, ConversationHandler,
     ContextTypes, filters, CallbackQueryHandler,
@@ -830,7 +832,7 @@ async def save_lead_to_google_sheets(data, user, visible_service, language):
         "address": data.get("address", ""),
         "contact_time": data.get("contact_time", ""),
         "estimated_price": data.get("estimate", ""),
-        "notes": f"Telegram username: {telegram_username}; Telegram ID: {telegram_id}",
+        "notes": f"Telegram username: {telegram_username}; Telegram ID: {telegram_id}; {data.get('notes', '')}".strip(),
     }
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(
@@ -1329,6 +1331,138 @@ async def run_webhook(app):
     async def health(_request):
         return web.Response(text="Your Clean Home bot is running.")
 
+    allowed_origins = {
+        origin.strip().rstrip("/")
+        for origin in os.getenv(
+            "MINIAPP_ALLOWED_ORIGINS",
+            "https://www.yourcleanhome.org,https://yourcleanhome.org",
+        ).split(",")
+        if origin.strip()
+    }
+
+    def miniapp_response(payload, status=200, origin=None):
+        headers = {"Cache-Control": "no-store", "Vary": "Origin"}
+        if origin in allowed_origins:
+            headers["Access-Control-Allow-Origin"] = origin
+            headers["Access-Control-Allow-Methods"] = "POST, OPTIONS"
+            headers["Access-Control-Allow-Headers"] = "Content-Type"
+            headers["Access-Control-Max-Age"] = "600"
+        return web.json_response(payload, status=status, headers=headers)
+
+    def validate_telegram_init_data(init_data):
+        """Verify Telegram Mini App initData using the official WebApp HMAC scheme."""
+        from urllib.parse import parse_qsl
+        if not BOT_TOKEN or not init_data or len(init_data) > 8192:
+            return None
+        try:
+            fields = dict(parse_qsl(init_data, keep_blank_values=True, strict_parsing=True))
+            received_hash = fields.pop("hash", "")
+            auth_date = int(fields.get("auth_date", "0"))
+            now = int(__import__("time").time())
+            if not received_hash or auth_date > now + 60 or now - auth_date > 86400:
+                return None
+            data_check_string = "\\n".join(
+                f"{key}={value}" for key, value in sorted(fields.items())
+            )
+            secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
+            calculated_hash = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(calculated_hash, received_hash):
+                return None
+            user = json.loads(fields.get("user", "{}"))
+            if not isinstance(user, dict) or not user.get("id"):
+                return None
+            return user
+        except (ValueError, TypeError, json.JSONDecodeError):
+            return None
+
+    async def miniapp_options(request):
+        origin = request.headers.get("Origin", "").rstrip("/")
+        if origin not in allowed_origins:
+            return web.Response(status=403, text="Origin not allowed.")
+        return miniapp_response({}, origin=origin)
+
+    async def miniapp_order(request):
+        origin = request.headers.get("Origin", "").rstrip("/")
+        if origin not in allowed_origins:
+            return miniapp_response({"success": False, "error": "Origin not allowed."}, 403)
+        try:
+            payload = await request.json()
+        except Exception:
+            return miniapp_response({"success": False, "error": "Invalid JSON."}, 400, origin)
+        user = validate_telegram_init_data(str(payload.get("init_data", "")))
+        if not user:
+            return miniapp_response({"success": False, "error": "Telegram verification failed. Reopen the Mini App from the bot."}, 401, origin)
+
+        required = ("name", "phone", "service_id", "service", "area_hours")
+        if any(not str(payload.get(key, "")).strip() for key in required):
+            return miniapp_response({"success": False, "error": "Please complete all required fields."}, 400, origin)
+        if payload.get("service_id") not in SERVICE_IDS:
+            return miniapp_response({"success": False, "error": "Unknown service."}, 400, origin)
+        name = str(payload["name"]).strip()[:120]
+        phone = str(payload["phone"]).strip()[:40]
+        digits = re.sub(r"\\D", "", phone)
+        if len(digits) < 8:
+            return miniapp_response({"success": False, "error": "Invalid phone number."}, 400, origin)
+
+        request_id = str(payload.get("request_id", ""))[:80]
+        if not request_id or not re.fullmatch(r"[A-Za-z0-9_-]+", request_id):
+            request_id = str(uuid.uuid4())
+        language = payload.get("language") if payload.get("language") in ("hy", "ru", "en") else "hy"
+        sid = payload["service_id"]
+        visible_service = service_name(type("MiniContext", (), {"user_data": {"lang": language}})(), sid)
+        try:
+            estimate = max(0, min(float(payload.get("estimated_price", 0)), 100000000))
+        except (TypeError, ValueError):
+            return miniapp_response({"success": False, "error": "Invalid estimated price."}, 400, origin)
+        data = {
+            "request_id": request_id,
+            "name": name,
+            "phone": phone,
+            "address": str(payload.get("address", "")).strip()[:500],
+            "area": str(payload.get("area_hours", "")).strip()[:100],
+            "estimate": round(estimate),
+            "extras": str(payload.get("extras", "—")).strip()[:3000],
+            "contact_time": str(payload.get("preferred_date", "To be confirmed")).strip()[:100] or "To be confirmed",
+            "notes": str(payload.get("notes", "")).strip()[:2000],
+        }
+        telegram_user = type("MiniAppUser", (), {
+            "id": int(user["id"]),
+            "username": user.get("username"),
+        })()
+        sheets_ok, sheets_info = await save_lead_to_google_sheets(
+            data, telegram_user, visible_service, language
+        )
+        if not sheets_ok:
+            logger.error("Mini App order %s could not be saved: %s", request_id, sheets_info)
+            return miniapp_response({"success": False, "error": "Could not save the request. Please try again or call 041 101 143."}, 502, origin)
+
+        price = money(data["estimate"], type("MiniContext", (), {"user_data": {"lang": language}})())
+        username = f"@{user.get('username')}" if user.get("username") else "not set"
+        lead = (
+            "🆕 Your Clean Home — NEW MINI APP REQUEST\\n\\n"
+            f"👤 Name: {name}\\n📞 Phone: {phone}\\n"
+            f"🧹 Service: {visible_service}\\n📐 Area / hours: {data['area']}\\n"
+            f"💰 Estimated price: {price}\\n➕ Extras: {data['extras']}\\n"
+            f"📍 Address: {data['address'] or '—'}\\n"
+            f"📅 Preferred date: {data['contact_time']}\\n"
+            f"📝 Notes: {data['notes'] or '—'}\\n"
+            f"💬 Telegram: {username}\\n🆔 Telegram ID: {user['id']}\\n"
+            f"📌 Status: {STATUS_LABELS['New']}"
+        )
+        if OWNER_CHAT_ID:
+            try:
+                await app.bot.send_message(
+                    chat_id=OWNER_CHAT_ID,
+                    text=lead,
+                    reply_markup=lead_status_keyboard(sheets_info) if sheets_info else None,
+                )
+            except Exception:
+                logger.exception("Mini App order %s saved, but manager notification failed", request_id)
+                return miniapp_response({"success": True, "notification": False, "request_id": request_id}, 200, origin)
+        else:
+            logger.warning("OWNER_CHAT_ID is missing. Mini App order %s was saved.", request_id)
+        return miniapp_response({"success": True, "request_id": request_id}, 200, origin)
+
     async def telegram_webhook(request):
         supplied_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
         if not supplied_secret or supplied_secret != webhook_secret:
@@ -1346,6 +1480,8 @@ async def run_webhook(app):
     server.router.add_get("/", health)
     server.router.add_get("/health", health)
     server.router.add_post("/telegram", telegram_webhook)
+    server.router.add_route("OPTIONS", "/miniapp/order", miniapp_options)
+    server.router.add_post("/miniapp/order", miniapp_order)
     runner = web.AppRunner(server)
     await app.initialize()
     await app.bot.set_webhook(
@@ -1353,6 +1489,13 @@ async def run_webhook(app):
         secret_token=webhook_secret,
         allowed_updates=Update.ALL_TYPES,
         drop_pending_updates=False,
+    )
+    miniapp_url = os.getenv("TELEGRAM_MINI_APP_URL", "https://www.yourcleanhome.org/").strip()
+    await app.bot.set_chat_menu_button(
+        menu_button=MenuButtonWebApp(
+            text="Open Your Clean Home",
+            web_app=WebAppInfo(url=miniapp_url),
+        )
     )
     await app.start()
     await runner.setup()
