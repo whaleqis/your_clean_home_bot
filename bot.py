@@ -1540,7 +1540,12 @@ def main():
                 MessageHandler(filters.Regex(r"^(🌐 Փոխել լեզուն|🌐 Сменить язык|🌐 Change language)$"), change_language),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, unknown_menu),
             ],
-            MANAGER_CHAT: [MessageHandler(filters.ALL & ~filters.COMMAND, manager_chat_message)],
+            MANAGER_CHAT: [
+                MessageHandler(filters.Regex(r"^(🌐 Փոխել լեզուն|🌐 Сменить язык|🌐 Change language)$"), change_language),
+                MessageHandler(filters.Regex(r"^(🏠 Գլխավոր մենյու|🏠 Главное меню|🏠 Main menu|Գլխավոր|Главное меню|Main menu)$"), return_to_main_menu),
+                MessageHandler(filters.Regex(r"^(📞 Զանգահարել մեզ|📞 Позвонить нам|📞 Call us)$"), call_us),
+                MessageHandler(filters.ALL & ~filters.COMMAND, manager_chat_message),
+            ],
         },
         fallbacks=[CommandHandler("cancel", cancel)],
         allow_reentry=True,
