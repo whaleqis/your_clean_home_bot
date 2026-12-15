@@ -2,6 +2,7 @@ import os
 import re
 import logging
 import json
+import uuid
 import asyncio
 import urllib.request
 
@@ -78,6 +79,7 @@ T = {
     "time_any": "🕒 Ցանկացած ժամ", "time_choose": "Ընտրեք կապի հարմար ժամային միջակայքը կոճակներից։",
     "thanks": "Շնորհակալություն, Ձեր հայտը ստացանք։ 💚\nՄեր թիմը կապ կհաստատի Ձեզ հետ՝ մանրամասները ճշտելու և վերջնական արժեքը ներկայացնելու համար։\nԿարող եք նաև զանգահարել՝ 041 10 11 43։",
     "send_error": "Հայտը ուղարկելիս խնդիր առաջացավ։ Խնդրում ենք զանգահարել՝ 041 10 11 43։",
+    "manager_notification_error": "Ձեր հայտը պահպանվել է, սակայն մենեջերին ծանուցում ուղարկել չհաջողվեց։ Խնդրում ենք զանգահարել՝ 041 101 143։",
     "call_text": "📞 Զանգահարեք մեզ՝ 041 10 11 43։\n\nՍիրով կպատասխանենք Ձեր հարցերին։",
     "unknown": "Կներեք, չհասկացա Ձեր հաղորդագրությունը 😊\nԽնդրում եմ ընտրեք տարբերակներից մեկը ներքևի կոճակներով։",
     "cancelled": "Գործողությունը չեղարկվեց։ Կարող եք սկսել նորից՝ /start հրամանով։",
@@ -143,6 +145,7 @@ T = {
     "time_any": "🕒 В любое время", "time_choose": "Выберите удобный интервал для звонка с помощью кнопок.",
     "thanks": "Спасибо! Мы получили вашу заявку. 💚\nНаша команда свяжется с вами, чтобы уточнить детали и сообщить окончательную стоимость.\nТакже можно позвонить: 041 10 11 43.",
     "send_error": "Не удалось отправить заявку. Пожалуйста, позвоните: 041 10 11 43.",
+    "manager_notification_error": "Ваша заявка сохранена, но уведомление менеджеру не отправилось. Пожалуйста, позвоните: 041 101 143.",
     "call_text": "📞 Позвоните нам: 041 10 11 43.\n\nБудем рады ответить на ваши вопросы.",
     "unknown": "Не удалось распознать сообщение 😊\nПожалуйста, выберите один из вариантов с помощью кнопок ниже.",
     "cancelled": "Действие отменено. Чтобы начать заново, отправьте /start.",
@@ -208,6 +211,7 @@ T = {
     "time_any": "🕒 Any time", "time_choose": "Choose a convenient time window using the buttons.",
     "thanks": "Thank you! We’ve received your request. 💚\nOur team will contact you to confirm the details and provide the final price.\nYou can also call 041 10 11 43.",
     "send_error": "There was a problem submitting your request. Please call 041 10 11 43.",
+    "manager_notification_error": "Your request was saved, but we couldn't notify the manager. Please call 041 101 143.",
     "call_text": "📞 Call us: 041 10 11 43.\n\nWe’ll be happy to answer your questions.",
     "unknown": "Sorry, I didn’t understand your message 😊\nPlease choose an option using the buttons below.",
     "cancelled": "Action cancelled. Send /start to begin again.",
@@ -816,6 +820,7 @@ async def save_lead_to_google_sheets(data, user, visible_service, language):
     telegram_username = f"@{user.username}" if user and user.username else "not available"
     payload = {
         "key": GOOGLE_SHEETS_SECRET,
+        "request_id": data.get("request_id", ""),
         "name": data.get("name", ""),
         "phone": data.get("phone", ""),
         "language": language,
@@ -1090,7 +1095,6 @@ async def request_review_callback(update: Update, context: ContextTypes.DEFAULT_
     if action == "send":
         if context.user_data.get("request_step") == "submitting":
             return CONFIRM
-        await query.edit_message_reply_markup(reply_markup=None)
         return await finish_lead(update, context)
     if action == "main":
         context.user_data.clear()
@@ -1112,7 +1116,10 @@ async def request_review_callback(update: Update, context: ContextTypes.DEFAULT_
 
 async def finish_lead(update: Update, context: ContextTypes.DEFAULT_TYPE):
     data = context.user_data
+    if data.get("request_step") == "submitting":
+        return CONFIRM
     data["request_step"] = "submitting"
+    data.setdefault("request_id", str(uuid.uuid4()))
     user = update.effective_user
     t = T[lang(context)]
     sid = data.get("service")
@@ -1124,6 +1131,15 @@ async def finish_lead(update: Update, context: ContextTypes.DEFAULT_TYPE):
     sheets_ok, sheets_info = await save_lead_to_google_sheets(
         data, user, visible_service, lang(context)
     )
+
+    if not sheets_ok:
+        logger.error("Order %s was not saved; customer can retry safely.", data["request_id"])
+        await update.effective_message.reply_text(
+            tr(context, "send_error"),
+            reply_markup=main_keyboard(context),
+        )
+        data["request_step"] = "ready_to_retry"
+        return CONFIRM
 
     # Keep the owner notification in the compact, emoji-labeled format used previously.
     lead = (
@@ -1140,11 +1156,6 @@ async def finish_lead(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"🆔 Telegram ID՝ {user.id if user else '—'}\n"
         f"📌 Status: {STATUS_LABELS['New']}"
     )
-    if not sheets_ok:
-        lead += (
-            "\n\n⚠️ Google Sheets save failed. Please record this request manually."
-            f"\nReason: {sheets_info[:300]}"
-        )
     if OWNER_CHAT_ID:
         try:
             keyboard = lead_status_keyboard(sheets_info) if sheets_ok and sheets_info else None
@@ -1154,8 +1165,11 @@ async def finish_lead(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 reply_markup=keyboard,
             )
         except Exception:
-            logger.exception("Could not send lead")
-            await update.effective_message.reply_text(tr(context, "send_error"), reply_markup=main_keyboard(context))
+            logger.exception("Order %s saved to Sheets, but manager notification failed", sheets_info)
+            await update.effective_message.reply_text(
+                tr(context, "manager_notification_error"),
+                reply_markup=main_keyboard(context),
+            )
             context.user_data.clear()
             return MENU
     else:
